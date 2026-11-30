@@ -2,6 +2,15 @@ name: SSO LOC Bot
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "실행 모드 (loc: 주문 가이드 / check: 봇 점검)"
+        required: false
+        default: "loc"
+        type: choice
+        options:
+          - loc
+          - check
 
 jobs:
   run-bot:
@@ -16,9 +25,10 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install yfinance pandas requests
+        run: pip install yfinance pandas requests pandas-market-calendars
 
       - name: Run SSO LOC Bot
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC_SSO }}
+          BOT_MODE: ${{ inputs.mode || 'loc' }}
         run: python sso_loc_bot.py
