@@ -43,20 +43,23 @@ def main():
     today_ny = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
     is_holiday = nyse.schedule(start_date=today_ny, end_date=today_ny).empty
 
-    # [모드 1] 오후 3시 봇 정상 점검 알림
+    # [모드 1] 오후 3시 시스템 점검 알림
     if BOT_MODE == "check":
-        market_status = (
-            f"금일은 미국 증시 휴장일({today_ny})입니다. (20:00 알림 생략)"
-            if is_holiday
-            else "오늘 밤 미국 증시 정상 개장 예정 (20:00 LOC 가이드 발송)"
-        )
+        if is_holiday:
+            market_status = f"휴장일 ({today_ny})"
+            next_task = "20:00 주문 가이드 생략"
+        else:
+            market_status = "정상 개장 예정"
+            next_task = "20:00 LOC 주문 가이드 발송"
+
         msg = (
-            f"✅ [봇 정상 점검] {now_kst}\n"
-            f"SSO LOC 봇이 정상 대기 중입니다.\n"
-            f"• {market_status}"
+            f"[SYSTEM] 정상 대기 ({now_kst})\n"
+            f"- 대상 종목: {TICKER}\n"
+            f"- 미국 증시: {market_status}\n"
+            f"- 예정 작업: {next_task}"
         )
-        send_ntfy("SSO LOC Bot - Daily Check", msg, priority="low")
-        print("오후 3시 봇 점검 알림 전송 완료")
+        send_ntfy(f"[{TICKER}] Daily System Check", msg, priority="low")
+        print("오후 3시 시스템 점검 알림 전송 완료")
         return
 
     # [모드 2] 오후 8시 LOC 주문 가이드 (휴장일이면 무알림 종료)
@@ -109,25 +112,25 @@ def main():
 
     # 알림 메시지 생성 및 전송
     is_alert = (diff_1st >= ALERT_THRESHOLD) or (diff_2nd >= ALERT_THRESHOLD)
-    status = "⚡ 트리거 근접 — 토스 LOC 예약 권장" if is_alert else "☕ 여유 구간 — 오늘 주문 생략 가능"
+    status = "트리거 근접 - LOC 예약 권장" if is_alert else "여유 구간 - 주문 생략 가능"
     priority = "high" if is_alert else "default"
 
     msg = (
-        f"✅ [봇 정상 작동] {now_kst}\n"
-        f"[{TICKER}] 오늘 밤 LOC 주문 가이드\n"
-        f"기준 종가({last_date}): ${c_prev:.2f} (RSI {rsi_prev:.1f})\n"
-        f"{status}\n\n"
-        f"▶ 1차 매수 (RSI ≤ {RSI_1ST})\n"
-        f"  • LOC 가격: ${loc_1st:.2f} ({diff_1st:+.2f}%)\n"
-        f"  • 추천 수량: {qty_1st}주 (약 {qty_1st * loc_1st * fx:,.0f}원)\n\n"
-        f"▶ 2차 추가 (RSI ≤ {RSI_2ND})\n"
-        f"  • LOC 가격: ${loc_2nd:.2f} ({diff_2nd:+.2f}%)\n"
-        f"  • 추천 수량: {qty_2nd}주 (약 {qty_2nd * loc_2nd * fx:,.0f}원)\n\n"
-        f"※ 적용 환율 약 {fx:,.0f}원 | 토스 '미수거래' 해제 확인"
+        f"[{TICKER} LOC ORDER GUIDE]\n"
+        f"기준일시: {now_kst}\n"
+        f"직전종가: ${c_prev:.2f} ({last_date} / RSI {rsi_prev:.1f})\n"
+        f"상태: {status}\n\n"
+        f"[1차 매수 | RSI <= {RSI_1ST}]\n"
+        f"- 지정가: ${loc_1st:.2f} ({diff_1st:+.2f}%)\n"
+        f"- 수량: {qty_1st}주 (예상 {qty_1st * loc_1st * fx:,.0f}원)\n\n"
+        f"[2차 매수 | RSI <= {RSI_2ND}]\n"
+        f"- 지정가: ${loc_2nd:.2f} ({diff_2nd:+.2f}%)\n"
+        f"- 수량: {qty_2nd}주 (예상 {qty_2nd * loc_2nd * fx:,.0f}원)\n\n"
+        f"* 적용환율: {fx:,.0f}원/USD"
     )
 
-    send_ntfy(f"SSO LOC Guide ({diff_1st:+.1f}%)", msg, priority=priority)
-    print("LOC 가이드 알림 전송 완료")
+    send_ntfy(f"[{TICKER}] LOC Order Guide ({diff_1st:+.1f}%)", msg, priority=priority)
+    print("LOC 주문 가이드 알림 전송 완료")
 
 if __name__ == "__main__":
     try:
@@ -135,10 +138,10 @@ if __name__ == "__main__":
     except Exception as e:
         now_kst = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M KST")
         err_msg = (
-            f"🚨 [봇 오류 발생] {now_kst}\n\n"
-            f"모드: {BOT_MODE}\n"
-            f"내용: {e}\n\n"
-            f"GitHub Actions 로그를 확인해 주세요."
+            f"[ERROR] 실행 오류 발생 ({now_kst})\n"
+            f"- 실행 모드: {BOT_MODE}\n"
+            f"- 오류 내용: {e}\n"
+            f"- 조치 사항: GitHub Actions 실행 로그 확인 필요"
         )
-        send_ntfy("SSO LOC Bot ERROR", err_msg, priority="urgent")
+        send_ntfy(f"[{TICKER}] System Error", err_msg, priority="urgent")
         raise
