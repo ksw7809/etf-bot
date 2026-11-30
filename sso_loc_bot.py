@@ -1,0 +1,98 @@
+import math
+import os
+import requests
+import yfinance as yf
+import pandas as pd
+
+# ================= 설정 =================
+TICKER = "SSO"
+EMA_LEN = 20
+ENV_PCT = 2.0
+RSI_LEN = 14
+RSI_1ST = 35
+RSI_2ND = 30
+BUY_BUDGET_KRW = 200000   # 1회 매수 예산 (30만 원으로 변경 시 300000)
+ALERT_THRESHOLD = -4.0    # 직전 종가 대비 -4% 이내면 강조 알림
+NTFY_TOPIC = os.environ["NTFY_TOPIC"]
+# ========================================
+
+def solve_rsi_price(target_rsi, c_prev, avg_gain_prev, avg_loss_prev):
+    rs_target = target_rsi / (100 - target_rsi)
+    loss_needed = (RSI_LEN - 1) * (avg_gain_prev / rs_target - avg_loss_prev)
+    if loss_needed >= 0:
+        return c_prev - loss_needed
+    gain_allowed = (RSI_LEN - 1) * (avg_loss_prev * rs_target - avg_gain_prev)
+    return c_prev + gain_allowed
+
+# 1. 주가 & 환율 다운로드
+df = yf.download(TICKER, period="6mo", interval="1d", progress=False, auto_adjust=True)
+fx_df = yf.download("KRW=X", period="1mo", interval="1d", progress=False, auto_adjust=True)
+
+if isinstance(df.columns, pd.MultiIndex):
+    df.columns = df.columns.get_level_values(0)
+if isinstance(fx_df.columns, pd.MultiIndex):
+    fx_df.columns = fx_df.columns.get_level_values(0)
+
+close = df["Close"].dropna()
+fx = float(fx_df["Close"].dropna().iloc[-1])
+
+# 2. 지표 계산 (전일 확정 종가 기준)
+ema20 = close.ewm(span=EMA_LEN, adjust=False).mean()
+delta = close.diff()
+gain = delta.clip(lower=0)
+loss = -delta.clip(upper=0)
+avg_gain = gain.ewm(alpha=1 / RSI_LEN, min_periods=RSI_LEN, adjust=False).mean()
+avg_loss = loss.ewm(alpha=1 / RSI_LEN, min_periods=RSI_LEN, adjust=False).mean()
+
+c_prev = float(close.iloc[-1])
+ema_prev = float(ema20.iloc[-1])
+ag_prev = float(avg_gain.iloc[-1])
+al_prev = float(avg_loss.iloc[-1])
+rsi_prev = 100 - (100 / (1 + ag_prev / al_prev))
+last_date = close.index[-1].strftime("%Y-%m-%d")
+
+# 3. 오늘 밤 LOC 가격 역산
+alpha = 2 / (EMA_LEN + 1)
+d = ENV_PCT / 100.0
+p_env = ((1 - d) * (1 - alpha) / (1 - (1 - d) * alpha)) * ema_prev
+p_rsi_1st = solve_rsi_price(RSI_1ST, c_prev, ag_prev, al_prev)
+p_rsi_2nd = solve_rsi_price(RSI_2ND, c_prev, ag_prev, al_prev)
+
+loc_1st = math.floor(min(p_env, p_rsi_1st) * 100) / 100
+loc_2nd = math.floor(min(p_env, p_rsi_2nd) * 100) / 100
+
+diff_1st = (loc_1st / c_prev - 1) * 100
+diff_2nd = (loc_2nd / c_prev - 1) * 100
+
+qty_1st = max(1, round(BUY_BUDGET_KRW / (loc_1st * fx)))
+qty_2nd = max(1, round(BUY_BUDGET_KRW / (loc_2nd * fx)))
+
+# 4. 알림 메시지 생성 및 전송
+is_alert = (diff_1st >= ALERT_THRESHOLD) or (diff_2nd >= ALERT_THRESHOLD)
+status = "⚡ 트리거 근접 — 토스 LOC 예약 권장" if is_alert else "☕ 여유 구간 — 오늘 주문 생략 가능"
+priority = "high" if is_alert else "default"
+
+msg = (
+    f"[{TICKER}] 오늘 밤 LOC 주문 가이드\n"
+    f"기준 종가({last_date}): ${c_prev:.2f} (RSI {rsi_prev:.1f})\n"
+    f"{status}\n\n"
+    f"▶ 1차 매수 (RSI ≤ {RSI_1ST})\n"
+    f"  • LOC 가격: ${loc_1st:.2f} ({diff_1st:+.2f}%)\n"
+    f"  • 추천 수량: {qty_1st}주 (약 {qty_1st * loc_1st * fx:,.0f}원)\n\n"
+    f"▶ 2차 추가 (RSI ≤ {RSI_2ND})\n"
+    f"  • LOC 가격: ${loc_2nd:.2f} ({diff_2nd:+.2f}%)\n"
+    f"  • 추천 수량: {qty_2nd}주 (약 {qty_2nd * loc_2nd * fx:,.0f}원)\n\n"
+    f"※ 적용 환율 약 {fx:,.0f}원 | 토스 '미수거래' 해제 확인"
+)
+
+resp = requests.post(
+    f"https://ntfy.sh/{NTFY_TOPIC}",
+    data=msg.encode("utf-8"),
+    headers={
+        "Title": f"SSO LOC Guide ({diff_1st:+.1f}%)",
+        "Priority": priority,
+    },
+    timeout=15,
+)
+resp.raise_for_status()
+print("알림 전송 완료")
