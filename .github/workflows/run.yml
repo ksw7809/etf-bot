@@ -3,7 +3,7 @@ name: Stock Alert Bot
 on:
   workflow_dispatch:
   schedule:
-    # 평일은 외부 타이머 사용, 주말(토·일) 낮 12:00 KST만 GitHub 자체 실행
+    # 평일은 외부 타이머 사용, 주말(토·일) 오전 11:23 KST만 GitHub 자체 실행
     - cron: "23 2 * * 6,0"
 
 jobs:
