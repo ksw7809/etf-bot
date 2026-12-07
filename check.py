@@ -324,7 +324,11 @@ def build_market_report(
             f"RSI: 3H {htf_rsi_val:.1f} / 5M {c_rsi_5m:.1f}\n"
         )
     else:
-        top_section = f"현재가: {c_close:,.0f}원 ({fmt_pct(day_chg_pct)})\n"
+        top_section = (
+            f"현재가: {c_close:,.0f}원 ({fmt_pct(day_chg_pct)})\n"
+            f"엔벨로프 하단: {htf_lower_env:,.0f}원 (대비 {env_diff_pct:+.2f}%)\n"
+            f"RSI: 3H {htf_rsi_val:.1f} / 5M {c_rsi_5m:.1f}\n"
+        )
 
     return (
         f"{top_section}"
@@ -560,6 +564,10 @@ def main():
             msg = build_market_report(
                 c_close=c_close,
                 day_chg_pct=day_chg_pct,
+                htf_lower_env=htf_lower_env,
+                env_diff_pct=env_diff_pct,
+                htf_rsi_val=htf_rsi_val,
+                c_rsi_5m=c_rsi_5m,
                 include_tech=False,
             )
         else:
@@ -568,6 +576,8 @@ def main():
             title = f"[{brief_label} | 418660] ({latest_ts.strftime('%H:%M')})"
             msg = (
                 f"현재가: {c_close:,.0f}원 ({fmt_pct(day_chg_pct)}) ({data_status})\n"
+                f"엔벨로프 하단: {htf_lower_env:,.0f}원 (대비 {env_diff_pct:+.2f}%)\n"
+                f"RSI: 3H {htf_rsi_val:.1f} / 5M {c_rsi_5m:.1f}\n"
                 f"{fng_text}"
             )
         print(f"{title}\n\n{msg}")
