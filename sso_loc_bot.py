@@ -17,7 +17,6 @@ RSI_2ND = 30
 BUY_BUDGET_KRW = 200000   # 1회 매수 예산 (30만 원으로 변경 시 300000)
 ALERT_THRESHOLD = -4.0    # 직전 종가 대비 -4% 이내면 강조 알림
 NTFY_TOPIC = os.environ["NTFY_TOPIC"]
-BOT_MODE = os.environ.get("BOT_MODE", "loc")  # "check" 또는 "loc"
 # ========================================
 
 def send_ntfy(title, msg, priority="default"):
@@ -43,28 +42,16 @@ def main():
     today_ny = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
     is_holiday = nyse.schedule(start_date=today_ny, end_date=today_ny).empty
 
-    # [모드 1] 오후 3시 시스템 점검 알림
-    if BOT_MODE == "check":
-        if is_holiday:
-            market_status = f"휴장일 ({today_ny})"
-            next_task = "20:00 주문 가이드 생략"
-        else:
-            market_status = "정상 개장 예정"
-            next_task = "20:00 LOC 주문 가이드 발송"
-
-        msg = (
-            f"[SYSTEM] 정상 대기 ({now_kst})\n"
-            f"- 대상 종목: {TICKER}\n"
-            f"- 미국 증시: {market_status}\n"
-            f"- 예정 작업: {next_task}"
-        )
-        send_ntfy(f"[{TICKER}] Daily System Check", msg, priority="low")
-        print("오후 3시 시스템 점검 알림 전송 완료")
-        return
-
-    # [모드 2] 오후 8시 LOC 주문 가이드 (휴장일이면 무알림 종료)
+    # 미국 증시 휴장일 안내
     if is_holiday:
-        print(f"미국 증시 휴장일 ({today_ny}) — 오후 8시 LOC 알림을 생략합니다.")
+        msg = (
+            f"[{TICKER} MARKET CLOSED]\n"
+            f"기준일시: {now_kst}\n"
+            f"미국 증시: 휴장일 ({today_ny})\n"
+            f"안내: 금일 LOC 주문 가이드 생략"
+        )
+        send_ntfy(f"[{TICKER}] Market Closed", msg, priority="low")
+        print(f"미국 증시 휴장일 ({today_ny}) 안내 전송 완료")
         return
 
     # 주가 & 환율 다운로드
@@ -139,7 +126,6 @@ if __name__ == "__main__":
         now_kst = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M KST")
         err_msg = (
             f"[ERROR] 실행 오류 발생 ({now_kst})\n"
-            f"- 실행 모드: {BOT_MODE}\n"
             f"- 오류 내용: {e}\n"
             f"- 조치 사항: GitHub Actions 실행 로그 확인 필요"
         )
