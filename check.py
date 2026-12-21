@@ -1,4 +1,5 @@
 import os
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
@@ -23,6 +24,7 @@ BRIEF_HOURS = {9, 10, 11, 12, 13, 14}  # 정각 점검 시간대 (9시 장시작
 HOLIDAY_HOURS = {12}                   # 평일 휴장일 점검 시간대 (낮 12시 1회)
 KST = ZoneInfo("Asia/Seoul")
 ALERT_FILE = "last_alert.txt"
+STATUS_FILE = "status.json"
 
 
 def fmt_pct(pct):
@@ -82,6 +84,54 @@ def load_today_state(today_str):
 
 
 def save_today_state(today_str, alert_count, last_brief_hour):
+    def get_usdkrw_value():
+    """웹앱 계산기용 원/달러 환율 숫자 반환 (실패 시 기존 값 유지)"""
+    try:
+        df_now = yf.download("KRW=X", period="1d", interval="5m", progress=False)
+        if isinstance(df_now.columns, pd.MultiIndex):
+            df_now.columns = df_now.columns.get_level_values(0)
+        return round(float(df_now["Close"].dropna().iloc[-1]), 2)
+    except Exception:
+        if os.path.exists(STATUS_FILE):
+            try:
+                with open(STATUS_FILE, "r", encoding="utf-8") as f:
+                    return float(json.load(f).get("fx_rate", 1324.5))
+            except Exception:
+                pass
+        return 1324.5
+
+
+def save_status_json(
+    latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
+    htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
+    cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
+    alert_count, data_status
+):
+    if (htf_rsi_val <= RSI_EXTREME) and cond_neg_day:
+        stage = 2
+    elif cond_env and cond_3h_rsi and cond_5m_rsi and cond_neg_day:
+        stage = 1
+    else:
+        stage = 0
+
+    payload = {
+        "updated_at": latest_ts.strftime("%Y-%m-%d %H:%M"),
+        "price": round(c_close),
+        "prev_close": round(prev_close),
+        "change_pct": round(day_chg_pct, 2),
+        "day_high": round(day_high),
+        "day_low": round(day_low),
+        "lower_env": round(htf_lower_env),
+        "env_diff_pct": round(env_diff_pct, 2),
+        "rsi_3h": round(htf_rsi_val, 1),
+        "rsi_5m": round(c_rsi_5m, 1),
+        "fx_rate": get_usdkrw_value(),
+        "stage": stage,
+        "alert_count": alert_count,
+        "data_status": data_status,
+    }
+    with open(STATUS_FILE, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
     with open(ALERT_FILE, "w", encoding="utf-8") as f:
         f.write(f"{today_str},{alert_count},{last_brief_hour}")
 
@@ -386,7 +436,12 @@ def main():
     now_kst = datetime.now(KST)
     today_kst_str = now_kst.strftime("%Y-%m-%d")
     hhmm = now_kst.hour * 100 + now_kst.minute
-
+save_status_json(
+        latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
+        htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
+        cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
+        new_alert_count, data_status
+    )
     # 0) 주말 시스템 점검 (토·일 실행 시 시세 조회 점검 후 즉시 종료)
     if not TEST_MODE and now_kst.weekday() >= 5:
         send_weekend_check(now_kst)
