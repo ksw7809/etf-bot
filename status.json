@@ -1,0 +1,16 @@
+{
+  "updated_at": "2026-12-21 23:32",
+  "price": 32220,
+  "prev_close": 30565,
+  "change_pct": 5.41,
+  "day_high": 32530,
+  "day_low": 31900,
+  "lower_env": 29395,
+  "env_diff_pct": 9.61,
+  "rsi_3h": 69.4,
+  "rsi_5m": 53.8,
+  "fx_rate": 1334.11,
+  "stage": 0,
+  "alert_count": 0,
+  "data_status": "정상"
+}
