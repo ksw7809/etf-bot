@@ -84,7 +84,11 @@ def load_today_state(today_str):
 
 
 def save_today_state(today_str, alert_count, last_brief_hour):
-    def get_usdkrw_value():
+    with open(ALERT_FILE, "w", encoding="utf-8") as f:
+        f.write(f"{today_str},{alert_count},{last_brief_hour}")
+
+
+def get_usdkrw_value():
     """웹앱 계산기용 원/달러 환율 숫자 반환 (실패 시 기존 값 유지)"""
     try:
         df_now = yf.download("KRW=X", period="1d", interval="5m", progress=False)
@@ -132,8 +136,6 @@ def save_status_json(
     }
     with open(STATUS_FILE, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
-    with open(ALERT_FILE, "w", encoding="utf-8") as f:
-        f.write(f"{today_str},{alert_count},{last_brief_hour}")
 
 
 def get_naver_realtime(code=NAVER_CODE):
@@ -436,12 +438,7 @@ def main():
     now_kst = datetime.now(KST)
     today_kst_str = now_kst.strftime("%Y-%m-%d")
     hhmm = now_kst.hour * 100 + now_kst.minute
-save_status_json(
-        latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
-        htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
-        cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
-        new_alert_count, data_status
-    )
+
     # 0) 주말 시스템 점검 (토·일 실행 시 시세 조회 점검 후 즉시 종료)
     if not TEST_MODE and now_kst.weekday() >= 5:
         send_weekend_check(now_kst)
@@ -646,6 +643,13 @@ save_status_json(
             f"현재가:{c_close:,.0f} | 엔벨로프하단:{htf_lower_env:,.0f} | "
             f"3H_RSI:{htf_rsi_val:.1f} | 5M_RSI:{c_rsi_5m:.1f}"
         )
+
+    save_status_json(
+        latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
+        htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
+        cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
+        new_alert_count, data_status
+    )
 
     if not TEST_MODE and (new_alert_count != alert_count or new_brief_hour != last_brief_hour):
         save_today_state(today_kst_str, new_alert_count, new_brief_hour)
