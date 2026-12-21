@@ -6,6 +6,9 @@ on:
     # 평일은 외부 타이머 사용, 주말(토·일) 오전 11:23 KST만 GitHub 자체 실행
     - cron: "23 2 * * 6,0"
 
+permissions:
+  contents: write
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
@@ -34,3 +37,12 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python check.py
+
+      - name: Commit & push status.json
+        run: |
+          if [ -f status.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add status.json
+            git diff --staged --quiet || (git commit -m "update status.json" && git push)
+          fi
