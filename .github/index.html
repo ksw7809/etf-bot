@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <title>418660 매수 레이더</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: #0b1120;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .card {
+      background: #131c31;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 18px;
+    }
+    input[type="range"] { accent-color: #10b981; }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+  <div class="max-w-md mx-auto px-4 pt-5">
+
+    <!-- 헤더 -->
+    <header class="flex items-center justify-between mb-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <h1 class="text-lg font-bold tracking-tight">418660 매수 레이더</h1>
+        </div>
+        <p id="updatedAt" class="text-xs text-slate-400 mt-0.5">데이터 불러오는 중...</p>
+      </div>
+      <button onclick="loadStatus(true)" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition">
+        새로고침
+      </button>
+    </header>
+
+    <!-- 탭 1: 레이더 -->
+    <main id="tab-radar" class="space-y-3.5">
+      <!-- 신호 상태 배너 -->
+      <div id="statusBanner" class="rounded-2xl p-4 border bg-slate-800/60 border-slate-700">
+        <div class="flex items-center justify-between">
+          <span id="statusTitle" class="text-sm font-bold text-slate-200">타점 감시 중</span>
+          <span id="statusBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300">대기</span>
+        </div>
+        <p id="statusDesc" class="text-xs text-slate-400 mt-1">조건 충족 여부를 확인하고 있습니다.</p>
+      </div>
+
+      <!-- 현재가 & 엔벨로프 격차 -->
+      <section class="card p-5">
+        <div class="flex items-end justify-between">
+          <div>
+            <p class="text-xs text-slate-400">TIGER 미국나스닥100레버리지(합성)</p>
+            <div class="flex items-baseline gap-2 mt-1">
+              <span id="priceEl" class="text-3xl font-extrabold tracking-tight">-</span>
+              <span id="chgEl" class="text-sm font-bold">-</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] text-slate-400">엔벨로프 하단까지</p>
+            <p id="envDiffEl" class="text-lg font-bold mt-0.5">-</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-slate-800 text-center">
+          <div>
+            <p class="text-[11px] text-slate-400">전일 종가</p>
+            <p id="prevCloseEl" class="text-xs font-semibold mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-400">엔벨로프(-2%)</p>
+            <p id="lowerEnvEl" class="text-xs font-semibold text-emerald-400 mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-400">원/달러 환율</p>
+            <p id="fxEl" class="text-xs font-semibold text-sky-400 mt-0.5">-</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- RSI 게이지 2종 -->
+      <section class="grid grid-cols-2 gap-3">
+        <div class="card p-4">
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-slate-400">3H RSI (14)</span>
+            <span class="text-[10px] text-slate-500">기준 ≤ 35</span>
+          </div>
+          <p id="rsi3hEl" class="text-2xl font-extrabold mt-1">-</p>
+          <div class="w-full h-2 bg-slate-800 rounded-full mt-2.5 overflow-hidden">
+            <div id="rsi3hBar" class="h-full bg-emerald-400 transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="card p-4">
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-slate-400">5M RSI (필터)</span>
+            <span class="text-[10px] text-slate-500">기준 ≤ 35</span>
+          </div>
+          <p id="rsi5mEl" class="text-2xl font-extrabold mt-1">-</p>
+          <div class="w-full h-2 bg-slate-800 rounded-full mt-2.5 overflow-hidden">
+            <div id="rsi5mBar" class="h-full bg-sky-400 transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4대 매수 조건 체크리스트 -->
+      <section class="card p-4">
+        <h2 class="text-xs font-bold text-slate-300 mb-3">1차 매수 조건 체크리스트</h2>
+        <div id="condList" class="space-y-2.5 text-sm"></div>
+      </section>
+    </main>
+
+    <!-- 탭 2: 계산기 -->
+    <main id="tab-calc" class="hidden space-y-4">
+      <!-- 물타기 평단 계산기 -->
+      <section class="card p-5 space-y-3.5">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-bold">물타기 · 평단 시뮬레이터</h2>
+          <span class="text-[11px] text-slate-400">자동 저장됨</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-slate-400">내 평단가 (원)</label>
+            <input id="inAvg" type="number" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-semibold focus:outline-none focus:border-emerald-400" oninput="updateCalc()" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400">보유 수량 (주)</label>
+            <input id="inQty" type="number" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-semibold focus:outline-none focus:border-emerald-400" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] text-slate-400">추가 매수 금액 (원) — 현재가 기준</label>
+          <input id="inAdd" type="number" step="100000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-semibold focus:outline-none focus:border-emerald-400" oninput="updateCalc()" />
+        </div>
+
+        <div class="rounded-xl bg-slate-900/90 p-4 space-y-2 border border-slate-800">
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-400">현재 평가 수익률</span>
+            <span id="curRetEl" class="font-bold">-</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-400">추가 매수 후 예상 평단</span>
+            <span id="newAvgEl" class="font-bold text-emerald-400">-</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-400">본전까지 필요한 ETF 상승률</span>
+            <span id="breakevenEl" class="font-bold text-amber-300">-</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 환율 + 나스닥 반등 시뮬레이터 -->
+      <section class="card p-5 space-y-4">
+        <div>
+          <h2 class="text-sm font-bold">환율 · 나스닥 체감 시뮬레이터</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">2배 레버리지 + 환노출 단순 근사치</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">목표 원/달러 환율</span>
+            <span id="simFxLabel" class="font-bold text-sky-400">1,324원</span>
+          </div>
+          <input id="simFx" type="range" min="1200" max="1550" step="5" value="1325" class="w-full" oninput="updateSim()" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">나스닥100 지수 변동</span>
+            <span id="simNqLabel" class="font-bold text-emerald-400">0%</span>
+          </div>
+          <input id="simNq" type="range" min="-20" max="30" step="1" value="0" class="w-full" oninput="updateSim()" />
+        </div>
+
+        <div class="rounded-xl bg-slate-900/90 p-4 border border-slate-800 flex justify-between items-center">
+          <div>
+            <p class="text-[11px] text-slate-400">예상 418660 주가</p>
+            <p id="simPriceEl" class="text-lg font-extrabold mt-0.5">-</p>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] text-slate-400">내 계좌 예상 수익률</p>
+            <p id="simRetEl" class="text-lg font-extrabold mt-0.5">-</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 하단 2탭 네비게이션 -->
+  <nav class="fixed bottom-0 inset-x-0 bg-[#0f172a]/95 backdrop-blur border-t border-slate-800">
+    <div class="max-w-md mx-auto grid grid-cols-2">
+      <button id="nav-radar" onclick="switchTab('radar')" class="py-3.5 text-sm font-bold text-emerald-400 border-t-2 border-emerald-400">
+        레이더
+      </button>
+      <button id="nav-calc" onclick="switchTab('calc')" class="py-3.5 text-sm font-semibold text-slate-400 border-t-2 border-transparent">
+        계산기
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const FALLBACK = {
+      updated_at: "샘플 (봇 첫 실행 대기)",
+      price: 27535,
+      prev_close: 28055,
+      change_pct: -1.85,
+      lower_env: 27410,
+      env_diff_pct: 0.46,
+      rsi_3h: 32.9,
+      rsi_5m: 16.0,
+      fx_rate: 1324.5,
+      stage: 0,
+      data_status: "샘플"
+    };
+
+    let state = { ...FALLBACK };
+
+    function fmt(n) { return Math.round(n).toLocaleString("ko-KR"); }
+
+    function switchTab(tab) {
+      document.getElementById("tab-radar").classList.toggle("hidden", tab !== "radar");
+      document.getElementById("tab-calc").classList.toggle("hidden", tab !== "calc");
+      const rBtn = document.getElementById("nav-radar");
+      const cBtn = document.getElementById("nav-calc");
+      const active = "py-3.5 text-sm font-bold text-emerald-400 border-t-2 border-emerald-400";
+      const idle = "py-3.5 text-sm font-semibold text-slate-400 border-t-2 border-transparent";
+      rBtn.className = tab === "radar" ? active : idle;
+      cBtn.className = tab === "calc" ? active : idle;
+    }
+
+    function renderRadar() {
+      document.getElementById("updatedAt").textContent = `${state.updated_at} · ${state.data_status || "정상"}`;
+      document.getElementById("priceEl").textContent = `${fmt(state.price)}원`;
+
+      const chgEl = document.getElementById("chgEl");
+      const sign = state.change_pct > 0 ? "+" : "";
+      chgEl.textContent = `${sign}${state.change_pct.toFixed(2)}%`;
+      chgEl.className = `text-sm font-bold ${state.change_pct < 0 ? "text-sky-400" : state.change_pct > 0 ? "text-rose-400" : "text-slate-300"}`;
+
+      const diffSign = state.env_diff_pct > 0 ? "+" : "";
+      const envEl = document.getElementById("envDiffEl");
+      envEl.textContent = `${diffSign}${state.env_diff_pct.toFixed(2)}%`;
+      envEl.className = `text-lg font-bold mt-0.5 ${state.env_diff_pct <= 0 ? "text-emerald-400" : "text-slate-200"}`;
+
+      document.getElementById("prevCloseEl").textContent = `${fmt(state.prev_close)}원`;
+      document.getElementById("lowerEnvEl").textContent = `${fmt(state.lower_env)}원`;
+      document.getElementById("fxEl").textContent = `${Number(state.fx_rate).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}원`;
+
+      document.getElementById("rsi3hEl").textContent = state.rsi_3h.toFixed(1);
+      document.getElementById("rsi3hBar").style.width = `${Math.min(100, Math.max(0, state.rsi_3h))}%`;
+      document.getElementById("rsi5mEl").textContent = state.rsi_5m.toFixed(1);
+      document.getElementById("rsi5mBar").style.width = `${Math.min(100, Math.max(0, state.rsi_5m))}%`;
+
+      const banner = document.getElementById("statusBanner");
+      const title = document.getElementById("statusTitle");
+      const badge = document.getElementById("statusBadge");
+      const desc = document.getElementById("statusDesc");
+
+      if (state.stage === 2) {
+        banner.className = "rounded-2xl p-4 border bg-rose-500/15 border-rose-500/50";
+        title.className = "text-sm font-bold text-rose-300";
+        title.textContent = "2차 극과매도 매수 신호!";
+        badge.className = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500 text-white";
+        badge.textContent = "2차 진입";
+        desc.textContent = `3H RSI ${state.rsi_3h.toFixed(1)} (≤ 25) · 당일 음전 충족`;
+      } else if (state.stage === 1) {
+        banner.className = "rounded-2xl p-4 border bg-emerald-500/15 border-emerald-500/50";
+        title.className = "text-sm font-bold text-emerald-300";
+        title.textContent = "1차 매수 신호 충족!";
+        badge.className = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950";
+        badge.textContent = "1차 진입";
+        desc.textContent = "엔벨로프 하단 · 3H/5M RSI · 당일 음전 4개 조건 모두 충족";
+      } else {
+        banner.className = "rounded-2xl p-4 border bg-slate-800/60 border-slate-700";
+        title.className = "text-sm font-bold text-slate-200";
+        title.textContent = state.env_diff_pct <= 1.0 ? "타점 접근 중 (대기)" : "매수 대기 (조건 미충족)";
+        badge.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300";
+        badge.textContent = "감시 중";
+        desc.textContent = `엔벨로프 하단(${fmt(state.lower_env)}원) 대비 ${diffSign}${state.env_diff_pct.toFixed(2)}%`;
+      }
+
+      const checks = [
+        { label: "당일 음전 (현재가 < 전일종가)", ok: state.price < state.prev_close },
+        { label: `엔벨로프 하단 이탈 (≤ ${fmt(state.lower_env)}원)`, ok: state.price <= state.lower_env },
+        { label: `3H RSI 과매도 (${state.rsi_3h.toFixed(1)} ≤ 35)`, ok: state.rsi_3h <= 35 },
+        { label: `5M RSI 필터 (${state.rsi_5m.toFixed(1)} ≤ 35)`, ok: state.rsi_5m <= 35 },
+      ];
+
+      document.getElementById("condList").innerHTML = checks.map(c => `
+        <div class="flex items-center justify-between py-1">
+          <span class="${c.ok ? "text-slate-100" : "text-slate-400"}">${c.label}</span>
+          <span class="text-xs font-bold px-2 py-0.5 rounded-md ${c.ok ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-500"}">
+            ${c.ok ? "충족" : "대기"}
+          </span>
+        </div>
+      `).join("");
+    }
+
+    function loadInputs() {
+      document.getElementById("inAvg").value = localStorage.getItem("r_avg") || "36200";
+      document.getElementById("inQty").value = localStorage.getItem("r_qty") || "550";
+      document.getElementById("inAdd").value = localStorage.getItem("r_add") || "700000";
+    }
+
+    function updateCalc() {
+      const avg = Number(document.getElementById("inAvg").value) || 0;
+      const qty = Number(document.getElementById("inQty").value) || 0;
+      const add = Number(document.getElementById("inAdd").value) || 0;
+      localStorage.setItem("r_avg", avg);
+      localStorage.setItem("r_qty", qty);
+      localStorage.setItem("r_add", add);
+
+      const p = state.price;
+      if (avg > 0 && qty > 0 && p > 0) {
+        const curRet = (p / avg - 1) * 100;
+        const curEl = document.getElementById("curRetEl");
+        curEl.textContent = `${curRet >= 0 ? "+" : ""}${curRet.toFixed(2)}%`;
+        curEl.className = `font-bold ${curRet < 0 ? "text-sky-400" : "text-rose-400"}`;
+
+        const addQty = add / p;
+        const newAvg = (avg * qty + add) / (qty + addQty);
+        const diffAvg = newAvg - avg;
+        document.getElementById("newAvgEl").textContent = `${fmt(newAvg)}원 (${diffAvg >= 0 ? "+" : ""}${fmt(diffAvg)}원)`;
+
+        const needPct = Math.max(0, (newAvg / p - 1) * 100);
+        document.getElementById("breakevenEl").textContent = needPct > 0 ? `+${needPct.toFixed(2)}%` : "수익 구간";
+      }
+      updateSim();
+    }
+
+    function updateSim() {
+      const targetFx = Number(document.getElementById("simFx").value);
+      const nqPct = Number(document.getElementById("simNq").value);
+      document.getElementById("simFxLabel").textContent = `${fmt(targetFx)}원`;
+      document.getElementById("simNqLabel").textContent = `${nqPct > 0 ? "+" : ""}${nqPct}%`;
+
+      const fxRatio = targetFx / (state.fx_rate || 1324.5);
+      const etfFactor = (1 + (nqPct / 100) * 2) * (1 + (fxRatio - 1) * 2);
+      const simPrice = Math.max(100, state.price * etfFactor);
+      document.getElementById("simPriceEl").textContent = `${fmt(simPrice)}원`;
+
+      const avg = Number(document.getElementById("inAvg").value) || 0;
+      if (avg > 0) {
+        const ret = (simPrice / avg - 1) * 100;
+        const el = document.getElementById("simRetEl");
+        el.textContent = `${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%`;
+        el.className = `text-lg font-extrabold mt-0.5 ${ret < 0 ? "text-sky-400" : "text-rose-400"}`;
+      }
+    }
+
+    async function loadStatus(isManual = false) {
+      try {
+        const res = await fetch(`./status.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("not found");
+        state = await res.json();
+      } catch (e) {
+        if (!isManual) state = { ...FALLBACK };
+      }
+      document.getElementById("simFx").value = Math.round((state.fx_rate || 1325) / 5) * 5;
+      renderRadar();
+      updateCalc();
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    loadInputs();
+    loadStatus();
+  </script>
+</body>
+</html>
