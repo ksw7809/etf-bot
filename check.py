@@ -20,6 +20,7 @@ ENV_PERCENT = 2.0
 RSI_LEN = 14
 RSI_OVERSOLD = 35   # 1차 매수 기준 (3H & 5M RSI)
 RSI_EXTREME = 25    # 2차 극과매도 기준 (3H RSI)
+CHART_CANDLES = 50  # 웹앱 차트용 최근 3시간봉 개수
 BRIEF_HOURS = {9, 10, 11, 12, 13, 14}  # 정각 점검 시간대 (9시 장시작, 10~14시 정각 점검)
 HOLIDAY_HOURS = {12}                   # 평일 휴장일 점검 시간대 (낮 12시 1회)
 KST = ZoneInfo("Asia/Seoul")
@@ -105,11 +106,31 @@ def get_usdkrw_value():
         return 1324.5
 
 
+def build_candles(live_3h_df, live_env_series, live_rsi_series, count=CHART_CANDLES):
+    """웹앱 차트용 최근 3시간봉 OHLC + 엔벨로프 하단 + 3H RSI 배열 생성"""
+    tail_df = live_3h_df.tail(count)
+    tail_env = live_env_series.tail(count).tolist()
+    tail_rsi = live_rsi_series.tail(count).tolist()
+
+    candles = []
+    for (ts, row), env_v, rsi_v in zip(tail_df.iterrows(), tail_env, tail_rsi):
+        candles.append({
+            "t": ts.strftime("%m/%d %H:%M"),
+            "o": round(float(row["Open"])),
+            "h": round(float(row["High"])),
+            "l": round(float(row["Low"])),
+            "c": round(float(row["Close"])),
+            "env": round(float(env_v)) if pd.notna(env_v) else None,
+            "rsi": round(float(rsi_v), 1) if pd.notna(rsi_v) else None,
+        })
+    return candles
+
+
 def save_status_json(
     latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
-    htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
+    htf_ema, htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
     cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
-    alert_count, data_status
+    alert_count, data_status, candles
 ):
     if (htf_rsi_val <= RSI_EXTREME) and cond_neg_day:
         stage = 2
@@ -125,6 +146,7 @@ def save_status_json(
         "change_pct": round(day_chg_pct, 2),
         "day_high": round(day_high),
         "day_low": round(day_low),
+        "ema_3h": round(htf_ema),
         "lower_env": round(htf_lower_env),
         "env_diff_pct": round(env_diff_pct, 2),
         "rsi_3h": round(htf_rsi_val, 1),
@@ -133,9 +155,16 @@ def save_status_json(
         "stage": stage,
         "alert_count": alert_count,
         "data_status": data_status,
+        "conds": {
+            "env": bool(cond_env),
+            "rsi3h": bool(cond_3h_rsi),
+            "rsi5m": bool(cond_5m_rsi),
+            "neg_day": bool(cond_neg_day),
+        },
+        "candles": candles,
     }
     with open(STATUS_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
 
 
 def get_naver_realtime(code=NAVER_CODE):
@@ -165,7 +194,6 @@ def verify_market_data(naver_data=None, fetch_naver=True):
     lines = []
     all_ok = True
 
-    # 1) 네이버 시세 조회 점검
     if naver_data is None and fetch_naver:
         naver_data = get_naver_realtime(NAVER_CODE)
 
@@ -176,7 +204,6 @@ def verify_market_data(naver_data=None, fetch_naver=True):
         all_ok = False
         lines.append("• 네이버 시세: 실패")
 
-    # 2) 야후 파이낸스 조회 점검
     try:
         df_1d = yf.download(TICKER, period="5d", interval="1d", progress=False)
         if isinstance(df_1d.columns, pd.MultiIndex):
@@ -468,15 +495,15 @@ def main():
     )
     is_signal_time = (905 <= hhmm <= 1525) or TEST_MODE
 
-    if not TEST_MODE and (not is_signal_time or alert_count >= 2) and not is_brief_time and not is_close_time:
-        print(f"[{today_kst_str}] 시세 감시 대기/완료 & 브리핑 시간 아님 -> 패스")
+    # 2차 알림이 울린 뒤에도 웹앱 시세·차트는 2분마다 계속 갱신 (중복 알림은 아래 조건에서 차단)
+    if not TEST_MODE and (not is_signal_time) and not is_brief_time and not is_close_time:
+        print(f"[{today_kst_str}] 시세 감시 대기 & 브리핑 시간 아님 -> 패스")
         return
 
     # 3) 네이버 실시간 시세 및 휴장일 여부 먼저 확인
     naver_data = get_naver_realtime(NAVER_CODE)
     if naver_data is not None:
         c_close, day_high, day_low, prev_close, market_status = naver_data
-        # 15:25 장마감 시간대에는 장상태와 무관하게 아래에서 당일 거래 유무 확인 후 발송
         if not TEST_MODE and market_status != "OPEN" and not is_close_time:
             if now_kst.hour in HOLIDAY_HOURS and now_kst.minute < 15 and last_brief_hour != now_kst.hour:
                 send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=naver_data)
@@ -496,7 +523,7 @@ def main():
     else:
         df_5m.index = df_5m.index.tz_convert(KST)
 
-    # 15:25 장마감 시 휴장일 여부 최종 확인 (오늘 거래 데이터가 없으면 휴장일 -> 패스)
+    # 15:25 장마감 시 휴장일 여부 최종 확인
     if not TEST_MODE and is_close_time:
         latest_trade_date = df_5m.index[-1].strftime("%Y-%m-%d")
         if latest_trade_date != today_kst_str:
@@ -522,13 +549,12 @@ def main():
         c_rsi_5m = float(calc_tv_rsi(live_5m_closes, RSI_LEN).iloc[-1])
 
         curr_3h_bucket = pd.Timestamp(now_kst).floor("180min")
-        prev_3h_closes = df_3h[df_3h.index < curr_3h_bucket]["Close"]
+        prev_3h = df_3h[df_3h.index < curr_3h_bucket]
     else:
         data_status = "야후 지연"
         latest_ts = df_5m.index[-1]
         today_str = latest_ts.strftime("%Y-%m-%d")
 
-        # 야후 백업 시에도 오늘 거래 데이터가 없으면 휴장일로 판단 (낮 12시 1회 점검 발송)
         if not TEST_MODE and today_str != today_kst_str:
             if now_kst.hour in HOLIDAY_HOURS and now_kst.minute < 15 and last_brief_hour != now_kst.hour:
                 send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=None)
@@ -552,24 +578,42 @@ def main():
         c_rsi_5m = float(calc_tv_rsi(df_5m["Close"], RSI_LEN).iloc[-1])
 
         curr_3h_bucket = latest_ts.floor("180min")
-        prev_3h_closes = df_3h[df_3h.index < curr_3h_bucket]["Close"]
+        prev_3h = df_3h[df_3h.index < curr_3h_bucket]
 
-    if len(prev_3h_closes) < RSI_LEN:
+    if len(prev_3h) < RSI_LEN:
         raise RuntimeError("3시간봉 데이터 부족")
 
-    live_3h_closes = pd.concat([
-        prev_3h_closes,
-        pd.Series([c_close], index=[curr_3h_bucket])
-    ])
+    # 현재 진행 중인 3시간봉 OHLC 구성 (차트 표시용)
+    curr_bucket_5m = df_5m[(df_5m.index >= curr_3h_bucket) & (df_5m.index <= latest_ts)]
+    if not curr_bucket_5m.empty:
+        curr_open = float(curr_bucket_5m["Open"].iloc[0])
+        curr_high = max(float(curr_bucket_5m["High"].max()), c_close)
+        curr_low_bar = min(float(curr_bucket_5m["Low"].min()), c_close)
+    else:
+        curr_open = c_close
+        curr_high = c_close
+        curr_low_bar = c_close
 
-    htf_ema = float(calc_tv_ema(live_3h_closes, EMA_LEN).iloc[-1])
-    htf_lower_env = htf_ema * (1 - ENV_PERCENT / 100)
-    htf_rsi_val = float(calc_tv_rsi(live_3h_closes, RSI_LEN).iloc[-1])
+    live_row_df = pd.DataFrame(
+        [{"Open": curr_open, "High": curr_high, "Low": curr_low_bar, "Close": c_close}],
+        index=[curr_3h_bucket],
+    )
+    live_3h_df = pd.concat([prev_3h[["Open", "High", "Low", "Close"]], live_row_df])
+
+    live_ema_series = calc_tv_ema(live_3h_df["Close"], EMA_LEN)
+    live_env_series = live_ema_series * (1 - ENV_PERCENT / 100)
+    live_rsi_series = calc_tv_rsi(live_3h_df["Close"], RSI_LEN)
+
+    htf_ema = float(live_ema_series.iloc[-1])
+    htf_lower_env = float(live_env_series.iloc[-1])
+    htf_rsi_val = float(live_rsi_series.iloc[-1])
+
+    candles = build_candles(live_3h_df, live_env_series, live_rsi_series, CHART_CANDLES)
 
     day_chg_pct = (c_close - prev_close) / prev_close * 100
     env_diff_pct = (c_close - htf_lower_env) / htf_lower_env * 100
 
-    # 7) 1차 일반 매수 / 2차 극과매도 조건 판별 (09:05 ~ 15:25 적용)
+    # 7) 1차 일반 매수 / 2차 극과매도 조건 판별 (기존 검증 로직 유지)
     cond_env = c_low <= htf_lower_env
     cond_3h_rsi = htf_rsi_val <= RSI_OVERSOLD
     cond_5m_rsi = c_rsi_5m <= RSI_OVERSOLD
@@ -610,7 +654,6 @@ def main():
             new_brief_hour = now_kst.hour
 
     elif is_brief_time or is_close_time:
-        # 8) 9시 장시작(미국장·환율 브리핑) / 10~14시 정각 점검 / 15:25 장마감
         if now_kst.hour == 9:
             title = f"[장시작 | 418660] ({latest_ts.strftime('%H:%M')})"
             msg = build_market_report(
@@ -637,7 +680,7 @@ def main():
         new_brief_hour = now_kst.hour
 
     else:
-        stage = "2차 대기중" if alert_count == 1 else "조건 미충족"
+        stage = "2차 완료" if alert_count >= 2 else ("2차 대기중" if alert_count == 1 else "조건 미충족")
         print(
             f"[{latest_ts.strftime('%H:%M')}] {stage} | "
             f"현재가:{c_close:,.0f} | 엔벨로프하단:{htf_lower_env:,.0f} | "
@@ -646,9 +689,9 @@ def main():
 
     save_status_json(
         latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
-        htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
+        htf_ema, htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
         cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
-        new_alert_count, data_status
+        new_alert_count, data_status, candles
     )
 
     if not TEST_MODE and (new_alert_count != alert_count or new_brief_hour != last_brief_hour):
