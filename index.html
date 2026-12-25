@@ -3,31 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0d12" />
+  <meta name="theme-color" content="#f2f4f6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>418660 매수 레이더</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <style>
     :root {
-      --bg: #0b0d12;
-      --surface: #151922;
-      --surface-sub: #1c222e;
-      --line: #272f3f;
-      --text: #f2f4f7;
-      --text-sub: #98a2b3;
-      --text-muted: #667085;
+      --bg: #f2f4f6;
+      --surface: #ffffff;
+      --surface-sub: #f4f6f9;
+      --line: #e5e8eb;
+      --text: #191f28;
+      --text-sub: #4e5968;
+      --text-muted: #8b95a1;
       --blue: #3182f6;
-      --blue-soft: rgba(49, 130, 246, 0.14);
+      --blue-soft: rgba(49, 130, 246, 0.10);
       --red: #f04452;
-      --red-soft: rgba(240, 68, 82, 0.14);
-      --green: #00c48c;
-      --green-soft: rgba(0, 196, 140, 0.14);
-      --amber: #ffb020;
-      --amber-soft: rgba(255, 176, 32, 0.14);
-      --purple: #a78bfa;
+      --red-soft: rgba(240, 68, 82, 0.10);
+      --green: #03b26c;
+      --green-soft: rgba(3, 178, 108, 0.11);
+      --amber: #d97706;
+      --amber-soft: rgba(245, 159, 0, 0.14);
+      --purple: #7950f2;
+      --purple-soft: rgba(121, 80, 242, 0.10);
+      --shadow: 0 2px 10px rgba(25, 31, 40, 0.04);
       --radius: 20px;
     }
 
@@ -79,6 +81,7 @@
       font-weight: 800;
       letter-spacing: -0.02em;
       margin: 0;
+      color: var(--text);
     }
 
     .meta {
@@ -102,8 +105,8 @@
     .badge-warn { background: var(--amber-soft); color: var(--amber); }
     .badge-sample { background: var(--red-soft); color: var(--red); }
     .badge-blue { background: var(--blue-soft); color: var(--blue); }
-    .badge-idle { background: var(--surface-sub); color: var(--text-sub); }
-    .badge-purple { background: rgba(167, 139, 250, 0.16); color: var(--purple); }
+    .badge-idle { background: #e9ecef; color: var(--text-sub); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); }
 
     .icon-btn {
       display: inline-flex;
@@ -115,6 +118,7 @@
       border: 1px solid var(--line);
       background: var(--surface);
       color: var(--text);
+      box-shadow: 0 1px 3px rgba(25, 31, 40, 0.05);
       cursor: pointer;
       flex-shrink: 0;
     }
@@ -138,6 +142,7 @@
       border-radius: var(--radius);
       padding: 18px;
       margin-bottom: 12px;
+      box-shadow: var(--shadow);
     }
 
     .card-head {
@@ -153,12 +158,14 @@
       font-weight: 700;
       margin: 0;
       letter-spacing: -0.01em;
+      color: var(--text);
     }
 
     .card-sub {
       font-size: 12px;
       color: var(--text-sub);
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
     /* Signal Banner */
@@ -169,13 +176,13 @@
     }
 
     .signal-card.stage-1 {
-      border-color: rgba(0, 196, 140, 0.5);
-      background: linear-gradient(180deg, rgba(0, 196, 140, 0.12), var(--surface));
+      border-color: rgba(3, 178, 108, 0.45);
+      background: linear-gradient(180deg, rgba(3, 178, 108, 0.08), var(--surface));
     }
 
     .signal-card.stage-2 {
-      border-color: rgba(240, 68, 82, 0.6);
-      background: linear-gradient(180deg, rgba(240, 68, 82, 0.16), var(--surface));
+      border-color: rgba(240, 68, 82, 0.45);
+      background: linear-gradient(180deg, rgba(240, 68, 82, 0.08), var(--surface));
     }
 
     .signal-top {
@@ -204,6 +211,7 @@
       font-size: 32px;
       font-weight: 800;
       letter-spacing: -0.03em;
+      color: var(--text);
     }
 
     .price-chg {
@@ -243,7 +251,7 @@
       position: relative;
       height: 8px;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(49, 130, 246, 0.55), rgba(152, 162, 179, 0.28), rgba(240, 68, 82, 0.55));
+      background: linear-gradient(90deg, rgba(49, 130, 246, 0.36), rgba(139, 149, 161, 0.22), rgba(240, 68, 82, 0.36));
     }
 
     .range-dot {
@@ -255,7 +263,7 @@
       background: #ffffff;
       border: 3px solid var(--blue);
       transform: translate(-50%, -50%);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 6px rgba(25, 31, 40, 0.22);
       transition: left 0.25s ease;
     }
 
@@ -294,8 +302,8 @@
       height: 12px;
       border-radius: 999px;
       overflow: visible;
-      background: var(--surface-sub);
-      margin: 18px 0 10px;
+      background: #e9ecef;
+      margin: 22px 0 8px;
     }
 
     .rsi-zone-ext {
@@ -305,7 +313,7 @@
       bottom: 0;
       width: 25%;
       border-radius: 999px 0 0 999px;
-      background: rgba(240, 68, 82, 0.55);
+      background: rgba(240, 68, 82, 0.42);
     }
 
     .rsi-zone-over {
@@ -314,7 +322,7 @@
       top: 0;
       bottom: 0;
       width: 16.6667%;
-      background: rgba(0, 196, 140, 0.45);
+      background: rgba(3, 178, 108, 0.36);
     }
 
     .rsi-tick {
@@ -322,7 +330,7 @@
       top: -4px;
       bottom: -4px;
       width: 2px;
-      background: rgba(255, 255, 255, 0.65);
+      background: rgba(25, 31, 40, 0.50);
     }
 
     .rsi-tick-label {
@@ -342,20 +350,25 @@
       width: 16px;
       height: 16px;
       border-radius: 50%;
-      background: #fff;
+      background: #ffffff;
       border: 3px solid var(--text);
       transform: translate(-50%, -50%);
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 2px 8px rgba(25, 31, 40, 0.25);
       transition: left 0.25s ease;
       z-index: 2;
     }
 
     .rsi-scale {
-      display: flex;
-      justify-content: space-between;
+      position: relative;
+      height: 15px;
       font-size: 11px;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
+    }
+
+    .rsi-scale span {
+      position: absolute;
+      top: 0;
     }
 
     /* Checklist */
@@ -377,8 +390,8 @@
     }
 
     .cond-item.met {
-      border-color: rgba(0, 196, 140, 0.35);
-      background: rgba(0, 196, 140, 0.08);
+      border-color: rgba(3, 178, 108, 0.35);
+      background: rgba(3, 178, 108, 0.07);
     }
 
     .cond-left {
@@ -391,6 +404,7 @@
     .cond-name {
       font-size: 13px;
       font-weight: 700;
+      color: var(--text);
     }
 
     .cond-val {
@@ -415,18 +429,20 @@
       padding: 0 14px;
       border-radius: 14px;
       border: 1px solid var(--line);
-      background: var(--surface-sub);
+      background: var(--surface);
       color: var(--text);
       font-size: 14px;
       font-weight: 700;
       text-decoration: none;
+      box-shadow: 0 1px 3px rgba(25, 31, 40, 0.04);
       cursor: pointer;
     }
 
     .btn-primary {
       background: var(--blue);
       border-color: var(--blue);
-      color: #fff;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(49, 130, 246, 0.25);
     }
 
     .btn:active {
@@ -464,7 +480,7 @@
 
     .seg-btn.active {
       background: var(--blue);
-      color: #fff;
+      color: #ffffff;
     }
 
     .chart-readout {
@@ -539,6 +555,14 @@
       line-height: 1.6;
     }
 
+    .chart-empty code {
+      background: var(--surface-sub);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
     /* Calculator */
     .form-grid {
       display: grid;
@@ -592,6 +616,7 @@
 
     .input:focus {
       border-color: var(--blue);
+      background: var(--surface);
     }
 
     .chip-row {
@@ -649,6 +674,7 @@
 
     .res-val {
       font-weight: 700;
+      color: var(--text);
     }
 
     /* Single-line Bullet Counter */
@@ -689,6 +715,7 @@
 
     .bullet-input:focus {
       border-color: var(--blue);
+      background: var(--surface);
     }
 
     .bullet-result {
@@ -729,10 +756,11 @@
       left: 0;
       right: 0;
       bottom: 0;
-      background: rgba(15, 19, 27, 0.94);
+      background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--line);
+      box-shadow: 0 -2px 10px rgba(25, 31, 40, 0.03);
       padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
       z-index: 50;
     }
@@ -819,8 +847,8 @@
       <!-- 2차 극과매도 게이지 -->
       <div class="card">
         <div class="card-head" style="margin-bottom: 6px;">
-          <h2 class="card-title">2차 극과매도 게이지 (3H RSI ≤ 25)</h2>
-          <span class="card-sub">3H 엔벨로프 대비 <strong id="envDiffMini">-</strong></span>
+          <h2 class="card-title">2차 극과매도 (3H RSI ≤ 25)</h2>
+          <span class="card-sub">엔벨 대비 <strong id="envDiffMini">-</strong></span>
         </div>
         <div class="gauge-head">
           <span id="rsi3hBig" class="gauge-big">-</span>
@@ -838,11 +866,11 @@
           <div id="rsiMarker" class="rsi-marker" style="left: 50%;"></div>
         </div>
         <div class="rsi-scale">
-          <span>10</span>
-          <span>25</span>
-          <span>35</span>
-          <span>50</span>
-          <span>70</span>
+          <span style="left: 0%;">10</span>
+          <span style="left: 25%; transform: translateX(-50%);">25</span>
+          <span style="left: 41.6667%; transform: translateX(-50%);">35</span>
+          <span style="left: 66.6667%; transform: translateX(-50%);">50</span>
+          <span style="right: 0%;">70</span>
         </div>
       </div>
 
@@ -1387,7 +1415,7 @@
       const H1 = 215;
       const H2 = 118;
       const padL = 6;
-      const padR = 52;
+      const padR = 56;
       const padT = 12;
       const padB = 22;
       const plotW = W - padL - padR;
@@ -1425,18 +1453,18 @@
       for (let k = 0; k <= 3; k++) {
         const val = maxP - ((maxP - minP) * k) / 3;
         const y = yP(val);
-        pSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#242c3b" stroke-width="1" />`;
-        pSvg += `<text x="${W - padR + 5}" y="${(y + 3.5).toFixed(1)}" fill="#8b95a1" font-size="10">${Math.round(val).toLocaleString("ko-KR")}</text>`;
+        pSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e5e8eb" stroke-width="1" />`;
+        pSvg += `<text x="${W - padR + 5}" y="${(y + 3.5).toFixed(1)}" fill="#6b7684" font-size="10">${Math.round(val).toLocaleString("ko-KR")}</text>`;
       }
 
       // Vertical crosshair
       const sx = xC(selectedCandleIdx);
-      pSvg += `<line x1="${sx.toFixed(1)}" y1="${padT}" x2="${sx.toFixed(1)}" y2="${H1 - padB}" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 3" />`;
+      pSvg += `<line x1="${sx.toFixed(1)}" y1="${padT}" x2="${sx.toFixed(1)}" y2="${H1 - padB}" stroke="rgba(25,31,40,0.22)" stroke-width="1" stroke-dasharray="3 3" />`;
 
       // Current price dashed line
       const lastBar = bars[bars.length - 1];
       const ly = yP(lastBar.c);
-      pSvg += `<line x1="${padL}" y1="${ly.toFixed(1)}" x2="${W - padR}" y2="${ly.toFixed(1)}" stroke="rgba(242,244,247,0.35)" stroke-width="1" stroke-dasharray="2 3" />`;
+      pSvg += `<line x1="${padL}" y1="${ly.toFixed(1)}" x2="${W - padR}" y2="${ly.toFixed(1)}" stroke="rgba(25,31,40,0.32)" stroke-width="1" stroke-dasharray="2 3" />`;
 
       // Candlesticks
       bars.forEach((b, i) => {
@@ -1449,7 +1477,7 @@
         const yCl = yP(b.c);
         const top = Math.min(yO, yCl);
         const bh = Math.max(1.5, Math.abs(yCl - yO));
-        const op = i === selectedCandleIdx ? "1" : "0.9";
+        const op = i === selectedCandleIdx ? "1" : "0.92";
         pSvg += `<line x1="${cx.toFixed(1)}" y1="${yH.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="${col}" stroke-width="1.2" opacity="${op}" />`;
         pSvg += `<rect x="${(cx - bodyW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="${col}" opacity="${op}" />`;
       });
@@ -1459,14 +1487,14 @@
         .map((b, i) => (b.env != null ? `${xC(i).toFixed(1)},${yP(b.env).toFixed(1)}` : null))
         .filter(Boolean);
       if (envPts.length >= 2) {
-        pSvg += `<polyline fill="none" stroke="#ffb020" stroke-width="1.8" points="${envPts.join(" ")}" />`;
+        pSvg += `<polyline fill="none" stroke="#d97706" stroke-width="1.8" points="${envPts.join(" ")}" />`;
       }
 
       // Highlighted current price tag
       const tagY = Math.max(padT + 7, Math.min(H1 - padB - 7, ly));
       const tagCol = lastBar.c >= lastBar.o ? "#f04452" : "#3182f6";
       pSvg += `<rect x="${W - padR + 2}" y="${(tagY - 8).toFixed(1)}" width="${padR - 4}" height="16" rx="4" fill="${tagCol}" />`;
-      pSvg += `<text x="${W - padR + 5}" y="${(tagY + 3.5).toFixed(1)}" fill="#fff" font-size="9.5" font-weight="700">${Math.round(lastBar.c).toLocaleString("ko-KR")}</text>`;
+      pSvg += `<text x="${W - padR + 5}" y="${(tagY + 3.5).toFixed(1)}" fill="#ffffff" font-size="9.5" font-weight="700">${Math.round(lastBar.c).toLocaleString("ko-KR")}</text>`;
 
       // Sparse X-axis dates
       const tickCount = 3;
@@ -1475,7 +1503,7 @@
         const tx = xC(idx);
         const anchor = t === 0 ? "start" : (t === tickCount ? "end" : "middle");
         const label = (bars[idx].t || "").slice(0, 5);
-        pSvg += `<text x="${tx.toFixed(1)}" y="${H1 - 6}" fill="#667085" font-size="10" text-anchor="${anchor}">${label}</text>`;
+        pSvg += `<text x="${tx.toFixed(1)}" y="${H1 - 6}" fill="#8b95a1" font-size="10" text-anchor="${anchor}">${label}</text>`;
       }
       pSvg += `</svg>`;
       pWrap.innerHTML = pSvg;
@@ -1492,13 +1520,13 @@
       const y35 = yR(35);
       const y25 = yR(25);
       const yBot = yR(rMin);
-      rSvg += `<rect x="${padL}" y="${y35.toFixed(1)}" width="${plotW}" height="${Math.max(0, yBot - y35).toFixed(1)}" fill="rgba(0,196,140,0.08)" />`;
+      rSvg += `<rect x="${padL}" y="${y35.toFixed(1)}" width="${plotW}" height="${Math.max(0, yBot - y35).toFixed(1)}" fill="rgba(3,178,108,0.10)" />`;
       rSvg += `<rect x="${padL}" y="${y25.toFixed(1)}" width="${plotW}" height="${Math.max(0, yBot - y25).toFixed(1)}" fill="rgba(240,68,82,0.12)" />`;
 
-      // Reference lines 70/50/35/25
+      // Reference lines 50/35/25
       [
-        { v: 50, col: "#2a3345", dash: "2 3", txt: "#667085" },
-        { v: 35, col: "#00c48c", dash: "4 3", txt: "#00c48c" },
+        { v: 50, col: "#d1d6db", dash: "2 3", txt: "#8b95a1" },
+        { v: 35, col: "#03b26c", dash: "4 3", txt: "#03b26c" },
         { v: 25, col: "#f04452", dash: "4 3", txt: "#f04452" }
       ].forEach((ref) => {
         if (ref.v < rMin || ref.v > rMax) return;
@@ -1508,26 +1536,26 @@
       });
 
       // Vertical crosshair
-      rSvg += `<line x1="${sx.toFixed(1)}" y1="10" x2="${sx.toFixed(1)}" y2="${H2 - 18}" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 3" />`;
+      rSvg += `<line x1="${sx.toFixed(1)}" y1="10" x2="${sx.toFixed(1)}" y2="${H2 - 18}" stroke="rgba(25,31,40,0.22)" stroke-width="1" stroke-dasharray="3 3" />`;
 
       // RSI polyline
       const rsiPts = bars
         .map((b, i) => (b.rsi != null ? `${xC(i).toFixed(1)},${yR(b.rsi).toFixed(1)}` : null))
         .filter(Boolean);
       if (rsiPts.length >= 2) {
-        rSvg += `<polyline fill="none" stroke="#a78bfa" stroke-width="2" points="${rsiPts.join(" ")}" />`;
+        rSvg += `<polyline fill="none" stroke="#7950f2" stroke-width="2" points="${rsiPts.join(" ")}" />`;
       }
 
       // Selected dot
       const selBar = bars[selectedCandleIdx];
       if (selBar && selBar.rsi != null) {
-        const dotCol = selBar.rsi <= 25 ? "#f04452" : (selBar.rsi <= 35 ? "#00c48c" : "#a78bfa");
-        rSvg += `<circle cx="${xC(selectedCandleIdx).toFixed(1)}" cy="${yR(selBar.rsi).toFixed(1)}" r="4" fill="${dotCol}" stroke="#fff" stroke-width="1.5" />`;
+        const dotCol = selBar.rsi <= 25 ? "#f04452" : (selBar.rsi <= 35 ? "#03b26c" : "#7950f2");
+        rSvg += `<circle cx="${xC(selectedCandleIdx).toFixed(1)}" cy="${yR(selBar.rsi).toFixed(1)}" r="4.5" fill="${dotCol}" stroke="#ffffff" stroke-width="1.8" />`;
       }
 
       // X-axis first/last time
-      rSvg += `<text x="${padL}" y="${H2 - 4}" fill="#667085" font-size="9.5">${(bars[0].t || "").slice(6)}</text>`;
-      rSvg += `<text x="${W - padR}" y="${H2 - 4}" fill="#667085" font-size="9.5" text-anchor="end">${(lastBar.t || "").slice(6)}</text>`;
+      rSvg += `<text x="${padL}" y="${H2 - 4}" fill="#8b95a1" font-size="9.5">${(bars[0].t || "").slice(6)}</text>`;
+      rSvg += `<text x="${W - padR}" y="${H2 - 4}" fill="#8b95a1" font-size="9.5" text-anchor="end">${(lastBar.t || "").slice(6)}</text>`;
       rSvg += `</svg>`;
       rWrap.innerHTML = rSvg;
 
