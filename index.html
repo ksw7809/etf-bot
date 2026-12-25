@@ -225,10 +225,114 @@
     .ok { color: var(--green); }
     .amber { color: var(--amber); }
 
+    .price-caption {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--blue);
+      margin-bottom: -6px;
+    }
+
+    .prev-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #e9ecef;
+      color: var(--text-sub);
+      vertical-align: middle;
+    }
+
     .price-prev {
       font-size: 12px;
       color: var(--text-sub);
       font-variant-numeric: tabular-nums;
+    }
+
+    /* Captured Signal Price Pills */
+    .captured-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .captured-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .captured-row.sig1 {
+      background: var(--green-soft);
+      border: 1px solid rgba(3, 178, 108, 0.28);
+      color: var(--text);
+    }
+
+    .captured-row.sig2 {
+      background: var(--red-soft);
+      border: 1px solid rgba(240, 68, 82, 0.28);
+      color: var(--text);
+    }
+
+    .captured-row.prev {
+      background: var(--surface-sub);
+      border: 1px solid var(--line);
+      color: var(--text-sub);
+    }
+
+    .captured-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      min-width: 0;
+    }
+
+    .captured-tag {
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .captured-row.sig1 .captured-tag { color: var(--green); }
+    .captured-row.sig2 .captured-tag { color: var(--red); }
+    .captured-row.prev .captured-tag { color: var(--text-sub); }
+
+    .captured-time {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .captured-right {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .captured-price {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .captured-row.prev .captured-price {
+      color: var(--text-sub);
+    }
+
+    .captured-diff {
+      font-size: 11px;
+      font-weight: 700;
     }
 
     /* Day High/Low Bar */
@@ -823,15 +927,17 @@
           <div id="signalText" class="signal-label">관망 · 타점 대기</div>
           <span id="alertCountBadge" class="badge badge-idle">오늘 매수 대기</span>
         </div>
+        <div id="priceCaption" class="price-caption" style="display: none;"></div>
         <div class="price-main">
           <span id="priceVal" class="price-val">-</span>
           <span id="priceChg" class="price-chg flat">-</span>
         </div>
         <div id="prevCloseText" class="price-prev">전일종가 -</div>
+        <div id="capturedWrap" class="captured-wrap" style="display: none;"></div>
 
         <div class="range-wrap">
           <div class="range-head">
-            <span>당일 고·저가 위치</span>
+            <span id="dayRangeTitle">당일 고·저가 위치</span>
             <span id="dayPosText">-</span>
           </div>
           <div class="range-track">
@@ -847,7 +953,7 @@
       <!-- 2차 극과매도 게이지 -->
       <div class="card">
         <div class="card-head" style="margin-bottom: 6px;">
-          <h2 class="card-title">2차 극과매도 (3H RSI ≤ 25)</h2>
+          <h2 class="card-title">2차 극과매도 (3H RSI ≤ 25)<span id="gaugePrevTag" class="prev-tag" style="display: none;">전일</span></h2>
           <span class="card-sub">엔벨 대비 <strong id="envDiffMini">-</strong></span>
         </div>
         <div class="gauge-head">
@@ -877,7 +983,7 @@
       <!-- 1차 매수 4대 조건 -->
       <div class="card">
         <div class="card-head">
-          <h2 class="card-title">1차 매수 4대 조건</h2>
+          <h2 class="card-title">1차 매수 4대 조건<span id="condPrevTag" class="prev-tag" style="display: none;">전일</span></h2>
           <span id="condSummary" class="badge badge-idle">0 / 4 충족</span>
         </div>
         <div id="condList" class="cond-list"></div>
@@ -985,8 +1091,11 @@
           </label>
           <label class="field">
             <span class="field-label">
-              매수가 (원)
-              <button type="button" class="mini-link" id="useCurrPriceBtn">현재가</button>
+              <span style="white-space: nowrap;">매수가</span>
+              <span style="display: inline-flex; gap: 4px; flex-shrink: 0;">
+                <button type="button" class="mini-link" id="useSigPriceBtn" style="display: none;">신호가</button>
+                <button type="button" class="mini-link" id="useCurrPriceBtn">현재가</button>
+              </span>
             </span>
             <input id="buyPrice" class="input" type="number" inputmode="numeric" placeholder="현재가" />
           </label>
@@ -1133,6 +1242,7 @@
 
     let appState = null;
     let isSample = false;
+    let fetchFailed = false;
     let chartRange = 50;
     let selectedCandleIdx = null;
     let lastFetchMs = 0;
@@ -1179,6 +1289,10 @@
         fx_rate: 1324.5,
         stage: 0,
         alert_count: 0,
+        sig1_price: null,
+        sig1_time: null,
+        sig2_price: null,
+        sig2_time: null,
         data_status: "샘플",
         conds: {
           env: last.c <= last.env,
@@ -1203,15 +1317,20 @@
         if (!res.ok) throw new Error("raw fail");
         appState = await res.json();
         isSample = false;
+        fetchFailed = false;
       } catch (e1) {
         try {
           const res2 = await fetch(`${FALLBACK_STATUS_URL}?t=${now}`, { cache: "no-store" });
           if (!res2.ok) throw new Error("fallback fail");
           appState = await res2.json();
           isSample = false;
+          fetchFailed = false;
         } catch (e2) {
-          appState = makeSampleData();
-          isSample = true;
+          fetchFailed = true;
+          if (!appState) {
+            appState = makeSampleData();
+            isSample = true;
+          }
         }
       } finally {
         btn.classList.remove("spin");
@@ -1234,21 +1353,93 @@
       recalcAll();
     }
 
+    function getNowKST() {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        weekday: "short",
+        hour12: false
+      }).formatToParts(new Date());
+      const map = {};
+      parts.forEach((p) => { map[p.type] = p.value; });
+      const hour = map.hour === "24" ? "00" : map.hour;
+      const dateStr = `${map.year}-${map.month}-${map.day}`;
+      const hhmm = Number(hour) * 100 + Number(map.minute);
+      const isWeekend = map.weekday === "Sat" || map.weekday === "Sun";
+      const nowMinEpoch = Date.UTC(
+        Number(map.year),
+        Number(map.month) - 1,
+        Number(map.day),
+        Number(hour),
+        Number(map.minute)
+      ) / 60000;
+      return { dateStr, hhmm, isWeekend, nowMinEpoch };
+    }
+
+    function parseUpdatedAt(str) {
+      const m = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})/.exec(str || "");
+      if (!m) return null;
+      const dateStr = m[1];
+      const parts = dateStr.split("-").map(Number);
+      const hour = Number(m[2]);
+      const minute = Number(m[3]);
+      const hhmm = hour * 100 + minute;
+      const minEpoch = Date.UTC(parts[0], parts[1] - 1, parts[2], hour, minute) / 60000;
+      return { dateStr, hhmm, minEpoch };
+    }
+
     function renderHeaderAndRadar() {
       const d = appState;
-      const badge = $("statusBadge");
+      const nowKST = getNowKST();
+      const upd = parseUpdatedAt(d.updated_at);
+
+      // 시장 상태 판별: sample / pre(장시작 대기) / closed(장마감) / live(장중)
+      let marketMode = "live";
       if (isSample) {
-        badge.className = "badge badge-sample";
-        badge.textContent = "샘플";
-      } else if (d.data_status && d.data_status.includes("지연")) {
-        badge.className = "badge badge-warn";
-        badge.textContent = d.data_status;
-      } else {
-        badge.className = "badge badge-live";
-        badge.textContent = "실시간";
+        marketMode = "sample";
+      } else if (!upd || upd.dateStr < nowKST.dateStr || (upd.dateStr === nowKST.dateStr && nowKST.hhmm < 900)) {
+        marketMode = "pre";
+      } else if (upd.dateStr === nowKST.dateStr && (upd.hhmm >= 1525 || nowKST.hhmm >= 1525)) {
+        marketMode = "closed";
+      } else if (nowKST.isWeekend) {
+        marketMode = "pre";
       }
 
-      $("updatedAt").textContent = `기준: ${d.updated_at || "-"}`;
+      const diffMin = upd ? Math.max(0, Math.round(nowKST.nowMinEpoch - upd.minEpoch)) : 0;
+      const badge = $("statusBadge");
+      if (marketMode === "sample") {
+        badge.className = "badge badge-sample";
+        badge.textContent = "샘플";
+        $("updatedAt").textContent = `기준: ${d.updated_at || "-"}`;
+      } else if (marketMode === "pre") {
+        badge.className = "badge badge-blue";
+        badge.textContent = "장시작 대기";
+        const dateSuffix = nowKST.isWeekend ? " (주말 휴장)" : "";
+        $("updatedAt").textContent = `기준: ${d.updated_at || "-"} 마감${dateSuffix}`;
+      } else if (marketMode === "closed") {
+        badge.className = "badge badge-idle";
+        badge.textContent = (upd && upd.hhmm >= 1525) ? "장마감" : "장마감 · 반영 대기";
+        $("updatedAt").textContent = `기준: ${d.updated_at || "-"} (마감)`;
+      } else {
+        if (fetchFailed) {
+          badge.className = "badge badge-warn";
+          badge.textContent = "연결 지연";
+        } else if (d.data_status && d.data_status.includes("지연")) {
+          badge.className = "badge badge-warn";
+          badge.textContent = d.data_status;
+        } else if (diffMin > 10) {
+          badge.className = "badge badge-warn";
+          badge.textContent = `지연 (${diffMin}분 전)`;
+        } else {
+          badge.className = "badge badge-live";
+          badge.textContent = "실시간";
+        }
+        $("updatedAt").textContent = `기준: ${d.updated_at || "-"}${diffMin >= 1 ? ` (${diffMin}분 전)` : ""}`;
+      }
 
       const stage = Number(d.stage || 0);
       const alertCount = Number(d.alert_count || 0);
@@ -1256,38 +1447,81 @@
       signalCard.classList.remove("stage-1", "stage-2");
 
       const signalText = $("signalText");
-      if (stage === 2) {
-        signalCard.classList.add("stage-2");
-        signalText.textContent = "2차 극과매도 신호";
-        signalText.style.color = "var(--red)";
-      } else if (stage === 1) {
-        signalCard.classList.add("stage-1");
-        signalText.textContent = "1차 매수 신호";
-        signalText.style.color = "var(--green)";
-      } else {
-        signalText.textContent = "관망 · 타점 대기";
-        signalText.style.color = "var(--text)";
-      }
-
       const acBadge = $("alertCountBadge");
-      if (alertCount >= 2) {
-        acBadge.className = "badge badge-purple";
-        acBadge.textContent = "오늘 1·2차 완료";
-      } else if (alertCount === 1) {
-        acBadge.className = "badge badge-warn";
-        acBadge.textContent = "오늘 1차 완료 · 2차 대기";
-      } else {
+      const priceCaption = $("priceCaption");
+      const gaugePrevTag = $("gaugePrevTag");
+      const condPrevTag = $("condPrevTag");
+
+      if (marketMode === "pre") {
+        signalText.textContent = "장시작 대기";
+        signalText.style.color = "var(--blue)";
         acBadge.className = "badge badge-idle";
         acBadge.textContent = "오늘 매수 대기";
+        priceCaption.style.display = "block";
+        priceCaption.textContent = "전날 종가";
+        priceCaption.style.color = "var(--blue)";
+        gaugePrevTag.style.display = "inline-block";
+        condPrevTag.style.display = "inline-block";
+      } else if (marketMode === "closed") {
+        signalText.textContent = "장마감";
+        signalText.style.color = "var(--text)";
+        if (alertCount >= 2) {
+          acBadge.className = "badge badge-purple";
+          acBadge.textContent = "오늘 1·2차 완료";
+        } else if (alertCount === 1) {
+          acBadge.className = "badge badge-blue";
+          acBadge.textContent = "오늘 1차 완료";
+        } else {
+          acBadge.className = "badge badge-idle";
+          acBadge.textContent = "오늘 매수 없음";
+        }
+        priceCaption.style.display = "block";
+        priceCaption.textContent = (upd && upd.hhmm >= 1525) ? "당일 마감가" : "직전 체결가 (마감 반영 대기)";
+        priceCaption.style.color = "var(--text-sub)";
+        gaugePrevTag.style.display = "none";
+        condPrevTag.style.display = "none";
+      } else {
+        if (stage === 2) {
+          signalCard.classList.add("stage-2");
+          signalText.textContent = "2차 극과매도 신호";
+          signalText.style.color = "var(--red)";
+        } else if (stage === 1) {
+          signalCard.classList.add("stage-1");
+          signalText.textContent = "1차 매수 신호";
+          signalText.style.color = "var(--green)";
+        } else {
+          signalText.textContent = "관망 · 타점 대기";
+          signalText.style.color = "var(--text)";
+        }
+        if (alertCount >= 2) {
+          acBadge.className = "badge badge-purple";
+          acBadge.textContent = "오늘 1·2차 완료";
+        } else if (alertCount === 1) {
+          acBadge.className = "badge badge-warn";
+          acBadge.textContent = "오늘 1차 완료 · 2차 대기";
+        } else {
+          acBadge.className = "badge badge-idle";
+          acBadge.textContent = "오늘 매수 대기";
+        }
+        priceCaption.style.display = "none";
+        gaugePrevTag.style.display = "none";
+        condPrevTag.style.display = "none";
       }
 
       $("priceVal").textContent = fmtWon(d.price);
       const chgEl = $("priceChg");
       chgEl.textContent = fmtPct(d.change_pct, 2);
       chgEl.className = `price-chg ${colorClass(d.change_pct)}`;
-      $("prevCloseText").textContent = `전일종가 ${fmtWon(d.prev_close)}`;
+      if (marketMode === "pre") {
+        const mdLabel = upd ? upd.dateStr.slice(5) : "직전";
+        $("prevCloseText").textContent = `전전일 종가 ${fmtWon(d.prev_close)} · ${mdLabel} 마감 기준`;
+        $("dayRangeTitle").textContent = "직전 거래일 고·저가 위치";
+      } else {
+        $("prevCloseText").textContent = `전일종가 ${fmtWon(d.prev_close)}`;
+        $("dayRangeTitle").textContent = "당일 고·저가 위치";
+      }
 
-      // 당일 고·저가 위치 바
+      // 고·저가 위치 바
       const hi = Number(d.day_high || d.price);
       const lo = Number(d.day_low || d.price);
       const span = hi - lo;
@@ -1296,6 +1530,72 @@
       $("dayLowText").textContent = `저가 ${fmtWon(lo)}`;
       $("dayHighText").textContent = `고가 ${fmtWon(hi)}`;
       $("dayPosText").textContent = span > 0 ? `하단에서 ${Math.round(posPct)}%` : "변동폭 없음";
+
+      // 포착된 1·2차 신호가 고정 표시 (당일/마감은 강조, 다음날 장전은 전일 기록으로 표시)
+      const sig1P = Number(d.sig1_price || 0);
+      const sig1T = d.sig1_time || "";
+      const sig2P = Number(d.sig2_price || 0);
+      const sig2T = d.sig2_time || "";
+      const capWrap = $("capturedWrap");
+      capWrap.innerHTML = "";
+      const capItems = [];
+      if (sig1P > 0) capItems.push({ kind: "sig1", label: marketMode === "pre" ? "전일 1차 포착" : "1차 신호가", price: sig1P, time: sig1T });
+      if (sig2P > 0) capItems.push({ kind: "sig2", label: marketMode === "pre" ? "전일 2차 포착" : "2차 신호가", price: sig2P, time: sig2T });
+
+      if (capItems.length > 0 && marketMode !== "sample") {
+        capWrap.style.display = "flex";
+        capItems.forEach((it) => {
+          const row = document.createElement("div");
+          row.className = `captured-row ${marketMode === "pre" ? "prev" : it.kind}`;
+
+          const left = document.createElement("div");
+          left.className = "captured-left";
+          const tag = document.createElement("span");
+          tag.className = "captured-tag";
+          tag.textContent = it.label;
+          left.appendChild(tag);
+          if (it.time) {
+            const tm = document.createElement("span");
+            tm.className = "captured-time";
+            tm.textContent = it.time;
+            left.appendChild(tm);
+          }
+
+          const right = document.createElement("div");
+          right.className = "captured-right";
+          const pr = document.createElement("span");
+          pr.className = "captured-price";
+          pr.textContent = fmtWon(it.price);
+          right.appendChild(pr);
+
+          if (marketMode !== "pre" && Number.isFinite(Number(d.price)) && Math.round(d.price) !== Math.round(it.price)) {
+            const diffPct = ((Number(d.price) - it.price) / it.price) * 100;
+            const df = document.createElement("span");
+            df.className = `captured-diff ${colorClass(diffPct)}`;
+            const prefix = marketMode === "closed" ? "마감" : "지금";
+            df.textContent = `${prefix} ${fmtPct(diffPct, 2)}`;
+            right.appendChild(df);
+          }
+
+          row.appendChild(left);
+          row.appendChild(right);
+          capWrap.appendChild(row);
+        });
+      } else {
+        capWrap.style.display = "none";
+      }
+
+      // 계산기 '신호가' 버튼 표시 (당일/마감 포착가가 있을 때만)
+      const sigBtn = $("useSigPriceBtn");
+      const latestSigP = sig2P > 0 ? sig2P : (sig1P > 0 ? sig1P : 0);
+      if (marketMode !== "pre" && marketMode !== "sample" && latestSigP > 0) {
+        sigBtn.style.display = "inline-block";
+        sigBtn.dataset.sigPrice = String(Math.round(latestSigP));
+        sigBtn.textContent = sig2P > 0 ? "2차가" : "1차가";
+      } else {
+        sigBtn.style.display = "none";
+        sigBtn.dataset.sigPrice = "";
+      }
 
       // 2차 극과매도 게이지 (범위 10 ~ 70)
       const rsi3h = Number(d.rsi_3h);
@@ -1307,11 +1607,16 @@
       $("rsi3hBig").style.color = rsi3h <= 25 ? "var(--red)" : (rsi3h <= 35 ? "var(--green)" : "var(--text)");
       $("envDiffMini").textContent = fmtPct(d.env_diff_pct, 2);
 
+      const cObjPre = d.conds || {};
+      const isNegDay = typeof cObjPre.neg_day === "boolean" ? cObjPre.neg_day : (d.price < d.prev_close);
       const gap = rsi3h - 25;
       const gapEl = $("rsi2ndGap");
-      if (rsi3h <= 25) {
+      if (rsi3h <= 25 && isNegDay) {
         gapEl.className = "gauge-gap up";
         gapEl.textContent = `2차 구간 진입 (${gap.toFixed(1)}p)`;
+      } else if (rsi3h <= 25 && !isNegDay) {
+        gapEl.className = "gauge-gap amber";
+        gapEl.textContent = `RSI 충족 · 음봉 대기`;
       } else {
         gapEl.className = "gauge-gap flat";
         gapEl.textContent = `2차(25)까지 +${gap.toFixed(1)}p 남음`;
@@ -1760,6 +2065,14 @@
     $("set70Btn").addEventListener("click", () => {
       $("addAmt").value = UNIT_BUY;
       recalcAll();
+    });
+    $("useSigPriceBtn").addEventListener("click", () => {
+      const sp = Number($("useSigPriceBtn").dataset.sigPrice || 0);
+      if (sp > 0) {
+        $("buyPrice").value = Math.round(sp);
+        buyPriceManuallySet = true;
+        recalcAll();
+      }
     });
     $("useCurrPriceBtn").addEventListener("click", () => {
       if (appState && appState.price) {
