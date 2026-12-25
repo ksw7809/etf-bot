@@ -287,6 +287,12 @@
       color: var(--text-sub);
     }
 
+    .captured-row.empty {
+      background: var(--surface-sub);
+      border: 1px dashed #d1d6db;
+      color: var(--text-muted);
+    }
+
     .captured-left {
       display: inline-flex;
       align-items: center;
@@ -304,6 +310,7 @@
     .captured-row.sig1 .captured-tag { color: var(--green); }
     .captured-row.sig2 .captured-tag { color: var(--red); }
     .captured-row.prev .captured-tag { color: var(--text-sub); }
+    .captured-row.empty .captured-tag { color: var(--text-muted); }
 
     .captured-time {
       font-size: 11px;
@@ -328,6 +335,12 @@
 
     .captured-row.prev .captured-price {
       color: var(--text-sub);
+    }
+
+    .captured-row.empty .captured-price {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
     }
 
     .captured-diff {
@@ -933,7 +946,16 @@
           <span id="priceChg" class="price-chg flat">-</span>
         </div>
         <div id="prevCloseText" class="price-prev">전일종가 -</div>
-        <div id="capturedWrap" class="captured-wrap" style="display: none;"></div>
+        <div id="capturedWrap" class="captured-wrap">
+          <div class="captured-row empty">
+            <div class="captured-left"><span class="captured-tag">1차 신호가</span></div>
+            <div class="captured-right"><span class="captured-price">대기중 (-)</span></div>
+          </div>
+          <div class="captured-row empty">
+            <div class="captured-left"><span class="captured-tag">2차 신호가</span></div>
+            <div class="captured-right"><span class="captured-price">대기중 (-)</span></div>
+          </div>
+        </div>
 
         <div class="range-wrap">
           <div class="range-head">
@@ -1531,59 +1553,78 @@
       $("dayHighText").textContent = `고가 ${fmtWon(hi)}`;
       $("dayPosText").textContent = span > 0 ? `하단에서 ${Math.round(posPct)}%` : "변동폭 없음";
 
-      // 포착된 1·2차 신호가 고정 표시 (당일/마감은 강조, 다음날 장전은 전일 기록으로 표시)
+      // 1·2차 신호가 상시 고정 표시 (포착 시 강조, 미포착 시 대기중/없음 표시)
       const sig1P = Number(d.sig1_price || 0);
       const sig1T = d.sig1_time || "";
       const sig2P = Number(d.sig2_price || 0);
       const sig2T = d.sig2_time || "";
       const capWrap = $("capturedWrap");
       capWrap.innerHTML = "";
-      const capItems = [];
-      if (sig1P > 0) capItems.push({ kind: "sig1", label: marketMode === "pre" ? "전일 1차 포착" : "1차 신호가", price: sig1P, time: sig1T });
-      if (sig2P > 0) capItems.push({ kind: "sig2", label: marketMode === "pre" ? "전일 2차 포착" : "2차 신호가", price: sig2P, time: sig2T });
+      capWrap.style.display = "flex";
 
-      if (capItems.length > 0 && marketMode !== "sample") {
-        capWrap.style.display = "flex";
-        capItems.forEach((it) => {
-          const row = document.createElement("div");
-          row.className = `captured-row ${marketMode === "pre" ? "prev" : it.kind}`;
+      const isPre = marketMode === "pre";
+      const isClosed = marketMode === "closed";
+      const isSampleMode = marketMode === "sample";
+      const hasAnyPrev = isPre && (sig1P > 0 || sig2P > 0);
+      const emptyFallback = isSampleMode ? "샘플 (-)" : (isClosed ? "없음 (-)" : "대기중 (-)");
 
-          const left = document.createElement("div");
-          left.className = "captured-left";
-          const tag = document.createElement("span");
-          tag.className = "captured-tag";
-          tag.textContent = it.label;
-          left.appendChild(tag);
-          if (it.time) {
-            const tm = document.createElement("span");
-            tm.className = "captured-time";
-            tm.textContent = it.time;
-            left.appendChild(tm);
-          }
+      const capItems = [
+        {
+          kind: "sig1",
+          label: hasAnyPrev ? "전일 1차 포착" : "1차 신호가",
+          price: isSampleMode ? 0 : sig1P,
+          time: isSampleMode ? "" : sig1T,
+          emptyText: (!isSampleMode && sig1P <= 0 && sig2P > 0)
+            ? "건너뜀 (2차 직행)"
+            : emptyFallback
+        },
+        {
+          kind: "sig2",
+          label: hasAnyPrev ? "전일 2차 포착" : "2차 신호가",
+          price: isSampleMode ? 0 : sig2P,
+          time: isSampleMode ? "" : sig2T,
+          emptyText: hasAnyPrev ? "없음 (-)" : emptyFallback
+        }
+      ];
 
-          const right = document.createElement("div");
-          right.className = "captured-right";
-          const pr = document.createElement("span");
-          pr.className = "captured-price";
-          pr.textContent = fmtWon(it.price);
-          right.appendChild(pr);
+      capItems.forEach((it) => {
+        const captured = it.price > 0;
+        const row = document.createElement("div");
+        row.className = `captured-row ${captured ? (isPre ? "prev" : it.kind) : "empty"}`;
 
-          if (marketMode !== "pre" && Number.isFinite(Number(d.price)) && Math.round(d.price) !== Math.round(it.price)) {
-            const diffPct = ((Number(d.price) - it.price) / it.price) * 100;
-            const df = document.createElement("span");
-            df.className = `captured-diff ${colorClass(diffPct)}`;
-            const prefix = marketMode === "closed" ? "마감" : "지금";
-            df.textContent = `${prefix} ${fmtPct(diffPct, 2)}`;
-            right.appendChild(df);
-          }
+        const left = document.createElement("div");
+        left.className = "captured-left";
+        const tag = document.createElement("span");
+        tag.className = "captured-tag";
+        tag.textContent = it.label;
+        left.appendChild(tag);
+        if (captured && it.time) {
+          const tm = document.createElement("span");
+          tm.className = "captured-time";
+          tm.textContent = it.time;
+          left.appendChild(tm);
+        }
 
-          row.appendChild(left);
-          row.appendChild(right);
-          capWrap.appendChild(row);
-        });
-      } else {
-        capWrap.style.display = "none";
-      }
+        const right = document.createElement("div");
+        right.className = "captured-right";
+        const pr = document.createElement("span");
+        pr.className = "captured-price";
+        pr.textContent = captured ? fmtWon(it.price) : it.emptyText;
+        right.appendChild(pr);
+
+        if (captured && !isPre && Number.isFinite(Number(d.price)) && Math.round(d.price) !== Math.round(it.price)) {
+          const diffPct = ((Number(d.price) - it.price) / it.price) * 100;
+          const df = document.createElement("span");
+          df.className = `captured-diff ${colorClass(diffPct)}`;
+          const prefix = isClosed ? "마감" : "지금";
+          df.textContent = `${prefix} ${fmtPct(diffPct, 2)}`;
+          right.appendChild(df);
+        }
+
+        row.appendChild(left);
+        row.appendChild(right);
+        capWrap.appendChild(row);
+      });
 
       // 계산기 '신호가' 버튼 표시 (당일/마감 포착가가 있을 때만)
       const sigBtn = $("useSigPriceBtn");
