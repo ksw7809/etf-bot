@@ -69,24 +69,35 @@ def calc_tv_ema(series, length=20):
 
 
 def load_today_state(today_str):
-    """오늘의 (매수알림 횟수, 마지막 브리핑 시간) 반환"""
+    """오늘의 (매수알림 횟수, 마지막 브리핑 시간, 1차 신호가, 1차 시각, 2차 신호가, 2차 시각) 반환"""
     if not os.path.exists(ALERT_FILE):
-        return 0, -1
+        return 0, -1, 0, "", 0, ""
     with open(ALERT_FILE, "r", encoding="utf-8") as f:
         content = f.read().strip()
     if not content:
-        return 0, -1
+        return 0, -1, 0, "", 0, ""
     parts = content.split(",")
     if parts[0] != today_str:
-        return 0, -1
+        return 0, -1, 0, "", 0, ""
     alert_count = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
     last_brief_hour = int(parts[2]) if len(parts) > 2 and parts[2].lstrip("-").isdigit() else -1
-    return alert_count, last_brief_hour
+    # 기존 3칸 형식(today,count,hour) 파일과도 호환되도록 기본값 처리
+    sig1_price = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+    sig1_time = parts[4].strip() if len(parts) > 4 else ""
+    sig2_price = int(parts[5]) if len(parts) > 5 and parts[5].isdigit() else 0
+    sig2_time = parts[6].strip() if len(parts) > 6 else ""
+    return alert_count, last_brief_hour, sig1_price, sig1_time, sig2_price, sig2_time
 
 
-def save_today_state(today_str, alert_count, last_brief_hour):
+def save_today_state(
+    today_str, alert_count, last_brief_hour,
+    sig1_price=0, sig1_time="", sig2_price=0, sig2_time=""
+):
     with open(ALERT_FILE, "w", encoding="utf-8") as f:
-        f.write(f"{today_str},{alert_count},{last_brief_hour}")
+        f.write(
+            f"{today_str},{alert_count},{last_brief_hour},"
+            f"{int(sig1_price)},{sig1_time},{int(sig2_price)},{sig2_time}"
+        )
 
 
 def get_usdkrw_value():
@@ -130,11 +141,14 @@ def save_status_json(
     latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
     htf_ema, htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
     cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
-    alert_count, data_status, candles
+    alert_count, data_status, candles,
+    sig1_price=0, sig1_time="", sig2_price=0, sig2_time=""
 ):
-    if (htf_rsi_val <= RSI_EXTREME) and cond_neg_day:
+    all_four = cond_env and cond_3h_rsi and cond_5m_rsi and cond_neg_day
+    # 실제 ntfy 알림 조건과 웹앱 배너(stage) 일치시킴
+    if (htf_rsi_val <= RSI_EXTREME) and cond_neg_day and (alert_count >= 1 or all_four):
         stage = 2
-    elif cond_env and cond_3h_rsi and cond_5m_rsi and cond_neg_day:
+    elif all_four:
         stage = 1
     else:
         stage = 0
@@ -154,6 +168,10 @@ def save_status_json(
         "fx_rate": get_usdkrw_value(),
         "stage": stage,
         "alert_count": alert_count,
+        "sig1_price": int(sig1_price) if sig1_price > 0 else None,
+        "sig1_time": sig1_time or None,
+        "sig2_price": int(sig2_price) if sig2_price > 0 else None,
+        "sig2_time": sig2_time or None,
         "data_status": data_status,
         "conds": {
             "env": bool(cond_env),
@@ -443,7 +461,11 @@ def send_weekend_check(now_kst):
     send_alert(title, msg)
 
 
-def send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=None):
+def send_holiday_check(
+    now_kst, today_kst_str, alert_count,
+    sig1_price=0, sig1_time="", sig2_price=0, sig2_time="",
+    naver_data=None
+):
     """평일 휴장일 낮 12시 점검 (네이버 + 야후 시세 실제 조회)"""
     all_ok, detail = verify_market_data(naver_data=naver_data, fetch_naver=False)
     status = "정상" if all_ok else "오류"
@@ -458,7 +480,21 @@ def send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=None):
     )
     print(f"{title}\n\n{msg}")
     send_alert(title, msg)
-    save_today_state(today_kst_str, alert_count, now_kst.hour)
+    save_today_state(
+        today_kst_str, alert_count, now_kst.hour,
+        sig1_price, sig1_time, sig2_price, sig2_time
+    )
+
+
+def format_captured_summary(sig1_price, sig1_time, sig2_price, sig2_time):
+    lines = []
+    if sig1_price > 0:
+        t_part = f" ({sig1_time})" if sig1_time else ""
+        lines.append(f"오늘 1차 신호가: {sig1_price:,.0f}원{t_part}")
+    if sig2_price > 0:
+        t_part = f" ({sig2_time})" if sig2_time else ""
+        lines.append(f"오늘 2차 신호가: {sig2_price:,.0f}원{t_part}")
+    return "\n".join(lines)
 
 
 def main():
@@ -477,11 +513,11 @@ def main():
             print(f"[{now_kst.strftime('%H:%M')}] 거래 시간 외(09:00~15:35) -> 패스")
             return
 
-    # 2) 당일 상태 로드 (매수 알림 횟수, 마지막 브리핑 시각)
+    # 2) 당일 상태 로드 (매수 알림 횟수, 마지막 브리핑 시각, 1·2차 신호가/시각)
     if TEST_MODE:
-        alert_count, last_brief_hour = 0, -1
+        alert_count, last_brief_hour, sig1_price, sig1_time, sig2_price, sig2_time = 0, -1, 0, "", 0, ""
     else:
-        alert_count, last_brief_hour = load_today_state(today_kst_str)
+        alert_count, last_brief_hour, sig1_price, sig1_time, sig2_price, sig2_time = load_today_state(today_kst_str)
 
     is_brief_time = (
         (now_kst.hour in BRIEF_HOURS)
@@ -506,7 +542,11 @@ def main():
         c_close, day_high, day_low, prev_close, market_status = naver_data
         if not TEST_MODE and market_status != "OPEN" and not is_close_time:
             if now_kst.hour in HOLIDAY_HOURS and now_kst.minute < 15 and last_brief_hour != now_kst.hour:
-                send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=naver_data)
+                send_holiday_check(
+                    now_kst, today_kst_str, alert_count,
+                    sig1_price, sig1_time, sig2_price, sig2_time,
+                    naver_data=naver_data
+                )
             else:
                 print(f"[{now_kst.strftime('%H:%M')}] 휴장일 또는 장 마감 상태({market_status}) -> 패스")
             return
@@ -557,7 +597,11 @@ def main():
 
         if not TEST_MODE and today_str != today_kst_str:
             if now_kst.hour in HOLIDAY_HOURS and now_kst.minute < 15 and last_brief_hour != now_kst.hour:
-                send_holiday_check(now_kst, today_kst_str, alert_count, naver_data=None)
+                send_holiday_check(
+                    now_kst, today_kst_str, alert_count,
+                    sig1_price, sig1_time, sig2_price, sig2_time,
+                    naver_data=None
+                )
             else:
                 print(f"[{now_kst.strftime('%H:%M')}] 오늘({today_kst_str}) 거래 데이터 없음(휴장일) -> 패스")
             return
@@ -624,16 +668,25 @@ def main():
 
     new_alert_count = alert_count
     new_brief_hour = last_brief_hour
+    new_sig1_price, new_sig1_time = sig1_price, sig1_time
+    new_sig2_price, new_sig2_time = sig2_price, sig2_time
 
     if is_first_signal or is_second_signal or TEST_MODE:
+        sig_time_str = latest_ts.strftime("%H:%M")
+        sig_price_val = round(c_close)
+
         if TEST_MODE and not (is_first_signal or is_second_signal):
-            title = f"[테스트 | 418660] ({latest_ts.strftime('%H:%M')})"
+            title = f"[테스트 | 418660] ({sig_time_str})"
         elif is_second_signal or (is_first_signal and htf_rsi_val <= RSI_EXTREME):
-            title = f"[2차 극과매도 | 418660] ({latest_ts.strftime('%H:%M')})"
+            title = f"[2차 극과매도 | 418660] ({sig_time_str})"
             new_alert_count = 2
+            new_sig2_price = sig_price_val
+            new_sig2_time = sig_time_str
         else:
-            title = f"[매수 신호 | 418660] ({latest_ts.strftime('%H:%M')})"
+            title = f"[매수 신호 | 418660] ({sig_time_str})"
             new_alert_count = 1
+            new_sig1_price = sig_price_val
+            new_sig1_time = sig_time_str
 
         msg = build_market_report(
             c_close=c_close,
@@ -669,33 +722,55 @@ def main():
             brief_label = "장마감" if is_close_time else "정각 점검"
             fng_text = get_fear_and_greed_text()
             title = f"[{brief_label} | 418660] ({latest_ts.strftime('%H:%M')})"
+            cap_text = ""
+            if is_close_time:
+                cap_summary = format_captured_summary(
+                    new_sig1_price, new_sig1_time, new_sig2_price, new_sig2_time
+                )
+                if cap_summary:
+                    cap_text = f"\n{cap_summary}"
             msg = (
                 f"현재가: {c_close:,.0f}원 ({fmt_pct(day_chg_pct)}) ({data_status})\n"
                 f"엔벨로프 하단: {htf_lower_env:,.0f}원 (대비 {env_diff_pct:+.2f}%)\n"
                 f"RSI: 3H {htf_rsi_val:.1f} / 5M {c_rsi_5m:.1f}\n"
-                f"{fng_text}"
+                f"{fng_text}{cap_text}"
             )
         print(f"{title}\n\n{msg}")
         send_alert(title, msg)
         new_brief_hour = now_kst.hour
 
     else:
-        stage = "2차 완료" if alert_count >= 2 else ("2차 대기중" if alert_count == 1 else "조건 미충족")
+        stage_txt = "2차 완료" if alert_count >= 2 else ("2차 대기중" if alert_count == 1 else "조건 미충족")
+        cap_log = ""
+        if new_sig1_price > 0:
+            cap_log += f" | 1차:{new_sig1_price:,.0f}({new_sig1_time})"
+        if new_sig2_price > 0:
+            cap_log += f" | 2차:{new_sig2_price:,.0f}({new_sig2_time})"
         print(
-            f"[{latest_ts.strftime('%H:%M')}] {stage} | "
+            f"[{latest_ts.strftime('%H:%M')}] {stage_txt} | "
             f"현재가:{c_close:,.0f} | 엔벨로프하단:{htf_lower_env:,.0f} | "
-            f"3H_RSI:{htf_rsi_val:.1f} | 5M_RSI:{c_rsi_5m:.1f}"
+            f"3H_RSI:{htf_rsi_val:.1f} | 5M_RSI:{c_rsi_5m:.1f}{cap_log}"
         )
 
     save_status_json(
         latest_ts, c_close, prev_close, day_chg_pct, day_high, day_low,
         htf_ema, htf_lower_env, env_diff_pct, htf_rsi_val, c_rsi_5m,
         cond_env, cond_3h_rsi, cond_5m_rsi, cond_neg_day,
-        new_alert_count, data_status, candles
+        new_alert_count, data_status, candles,
+        new_sig1_price, new_sig1_time, new_sig2_price, new_sig2_time
     )
 
-    if not TEST_MODE and (new_alert_count != alert_count or new_brief_hour != last_brief_hour):
-        save_today_state(today_kst_str, new_alert_count, new_brief_hour)
+    state_changed = (
+        new_alert_count != alert_count
+        or new_brief_hour != last_brief_hour
+        or new_sig1_price != sig1_price
+        or new_sig2_price != sig2_price
+    )
+    if not TEST_MODE and state_changed:
+        save_today_state(
+            today_kst_str, new_alert_count, new_brief_hour,
+            new_sig1_price, new_sig1_time, new_sig2_price, new_sig2_time
+        )
 
 
 if __name__ == "__main__":
